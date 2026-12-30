@@ -15,3 +15,7 @@ Install stable Rust for MSVC, Visual Studio C++ Build Tools and the Windows SDK.
     cargo run --release -p omni-desktop
 
 Run the sample in Private notes. Switch to Shared project and confirm the transcript is empty. Run the second sample and switch back. Use Clear this conversation to reset just the active session. Restarting clears both. These are local fixtures, with no authentication or actual sharing. No live model, free-text editor or network service is implemented yet.
+
+## License
+
+[Zero-Clause BSD (0BSD)](LICENSE). Dependencies retain their respective licenses.

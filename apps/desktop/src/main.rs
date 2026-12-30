@@ -1,64 +1,143 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use gpui::{div, prelude::*, rgb, App, Application, Context, Window, WindowOptions};
-use omni_session::Session;
+mod view;
+mod workspace;
 
-struct Desktop {
-    sessions: [Session; 2],
-    active: usize,
+use gpui::{
+    actions, div, prelude::*, px, rgb, size, App, Application, Bounds, Context, KeyBinding,
+    KeyDownEvent, Window, WindowBounds, WindowOptions,
+};
+use gpui_component::{input, Root, Theme, ThemeMode};
+use workspace::{Command, Desktop};
+
+actions!(omnitrix, [NewChat, Commands]);
+
+impl Desktop {
+    fn enter(&mut self, action: &input::Enter, window: &mut Window, cx: &mut Context<Self>) {
+        if self.palette {
+            cx.stop_propagation();
+            if let Some(choice) = self.choices(cx).get(self.selected) {
+                self.execute(choice.command, window, cx);
+            }
+        } else if !action.secondary {
+            cx.stop_propagation();
+            self.send(window, cx);
+        }
+        // Shift+Enter continues to the editor's own insertion/undo handling.
+    }
+
+    fn navigate(&mut self, down: bool, cx: &mut Context<Self>) {
+        if self.palette {
+            cx.stop_propagation();
+            let count = self.choices(cx).len();
+            if count > 0 {
+                self.highlight((self.selected + if down { 1 } else { count - 1 }) % count);
+                cx.notify();
+            }
+        }
+    }
 }
 
 impl Render for Desktop {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let session = &self.sessions[self.active];
-        let mut rail = div().flex().flex_col().w_64().p_5().gap_3()
-            .bg(rgb(0x141c24)).child(div().text_lg().child("Omnitrix"));
-        for (index, name) in ["Private notes", "Shared project"].into_iter().enumerate() {
-            rail = rail.child(div().id(name).rounded_md().p_3().cursor_pointer()
-                .bg(rgb(if index == self.active { 0x254643 } else { 0x19232d }))
-                .child(name).on_click(cx.listener(move |this, _, _, cx| {
-                    this.active = index;
-                    cx.notify();
-                })));
-        }
-        let mut transcript = div().id(("turns", self.active)).flex_1().overflow_y_scroll();
-        if session.turns.is_empty() {
-            transcript = transcript.child(div().py_6().text_xl().child("Try a project handover"));
-        }
-        for &(speaker, text) in &session.turns {
-            transcript = transcript.child(div().py_3()
-                .child(div().text_sm().text_color(rgb(0x7ddcc2)).child(speaker))
-                .child(div().mt_2().child(text)));
-        }
-        div().size_full().flex().bg(rgb(0x0d131a)).text_color(rgb(0xe4edf4))
-            .child(rail)
-            .child(div().flex_1().flex().flex_col().gap_4().p_6()
-                .child(if session.shared { "Shared project  /  Offline simulation" }
-                       else { "Private notes  /  Offline simulation" })
-                .child(transcript)
-                .child(div().id("sample").cursor_pointer().rounded_md().p_4()
-                    .bg(rgb(0x80dfc3)).text_color(rgb(0x09251e))
-                    .child(if session.turns.is_empty() { "Run sample conversation" } else { "Clear this conversation" })
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let current = &mut this.sessions[this.active];
-                        if current.turns.is_empty() {
-                            current.run_sample();
-                        } else {
-                            current.turns.clear();
-                        }
-                        cx.notify();
-                    }))))
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let width = window.viewport_size().width;
+        let rail = width >= px(900.);
+        div()
+            .size_full()
+            .flex()
+            .relative()
+            .bg(rgb(view::CANVAS))
+            .text_color(rgb(view::TEXT))
+            .text_size(px(14.))
+            .font_family("Segoe UI")
+            .on_action(
+                cx.listener(|this, _: &NewChat, window, cx| this.execute(Command::New, window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &Commands, window, cx| {
+                this.show_palette(!this.palette, window, cx)
+            }))
+            .capture_action(cx.listener(Self::enter))
+            .capture_action(cx.listener(|this, _: &input::MoveUp, _, cx| this.navigate(false, cx)))
+            .capture_action(cx.listener(|this, _: &input::MoveDown, _, cx| this.navigate(true, cx)))
+            .capture_action(cx.listener(|this, _: &input::Escape, window, cx| {
+                if this.palette {
+                    cx.stop_propagation();
+                    this.show_palette(false, window, cx);
+                }
+            }))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                let key = &event.keystroke;
+                if key.modifiers.alt {
+                    if let Ok(number @ 1..=9) = key.key.parse::<usize>() {
+                        this.execute(Command::Switch(number - 1), window, cx);
+                    }
+                }
+            }))
+            .when(rail, |el| el.child(self.rail(cx)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(self.header(rail, width < px(600.), cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .px_5()
+                            .child(self.transcript(window, cx))
+                            .child(self.composer(window, cx)),
+                    ),
+            )
+            .when(self.palette, |el| el.child(self.command_palette(cx)))
     }
 }
 
 fn main() {
     Application::new().run(|cx: &mut App| {
-        cx.open_window(WindowOptions::default(), |_, cx| {
-            cx.new(|_| Desktop {
-                sessions: [Session::default(), Session { shared: true, ..Default::default() }],
-                active: 0,
-            })
-        }).expect("Could not open Omnitrix");
+        gpui_component::init(cx);
+        Theme::change(ThemeMode::Dark, None, cx);
+        Theme::global_mut(cx).font_family = "Segoe UI".into();
+        cx.bind_keys([
+            KeyBinding::new("ctrl-n", NewChat, None),
+            KeyBinding::new("ctrl-k", Commands, None),
+            KeyBinding::new(
+                "shift-enter",
+                input::Enter { secondary: true },
+                Some("Input"),
+            ),
+        ]);
+        cx.on_window_closed(|cx| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        let minimum = size(px(460.), px(440.));
+        let mut initial = size(px(1120.), px(740.));
+        if let Some(display) = cx.primary_display() {
+            let screen = display.bounds().size;
+            initial.width = (screen.width - px(48.)).clamp(minimum.width, initial.width);
+            initial.height = (screen.height - px(96.)).clamp(minimum.height, initial.height);
+        }
+        let bounds = Bounds::centered(None, initial, cx);
+        cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(minimum),
+                ..Default::default()
+            },
+            |window, cx| {
+                window.set_window_title("Omnitrix");
+                let desktop = cx.new(|cx| Desktop::new(window, cx));
+                cx.new(|cx| Root::new(desktop, window, cx))
+            },
+        )
+        .expect("Could not open Omnitrix");
         cx.activate(true);
     });
 }

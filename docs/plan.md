@@ -2,6 +2,8 @@
 
 Each milestone ends with a demonstrable build. Keep the simulator available for reproducible regression tests. No live credentials are needed until the provider pilot.
 
+See the [Windows desktop verification record](windows-check.md) for the first local release, measured results and remaining checks.
+
 ## G0 · Windows shell (initial source spike)
 
 Build on Windows 11 x64 with stable MSVC Rust. Verify the pinned GPUI dependency, commit the resolved lockfile and add a Windows build job. Exercise the two fixture sessions described in the README. Check focus, resize, text clarity at 100%, 150% and 200% scaling, integrated GPU and remote desktop. Record failures before expanding the shell. Evaluate Slint only if GPUI cannot meet accessibility, packaging or performance requirements.

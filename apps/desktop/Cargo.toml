@@ -6,4 +6,5 @@ license = "0BSD"
 
 [dependencies]
 gpui = "=0.2.2"
+gpui-component = { version = "=0.5.1", default-features = false }
 omni-session = { path = "../../crates/session" }

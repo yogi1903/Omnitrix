@@ -1,0 +1,557 @@
+use gpui::Focusable;
+use gpui::{
+    canvas, div, list, point, prelude::*, px, rgb, rgba, App, Context, Div, FontWeight,
+    MouseButton, PathBuilder, SharedString, Window,
+};
+use gpui_component::input::Input;
+use omni_session::{Message, Speaker, PRIVACY, SAMPLE, SHORTCUTS};
+
+use crate::workspace::{Command, Desktop};
+
+pub const CANVAS: u32 = 0x101419;
+pub const TEXT: u32 = 0xe9eef3;
+const RAIL: u32 = 0x151b21;
+const PANEL: u32 = 0x1b222b;
+const LINE: u32 = 0x2b343e;
+const HOVER: u32 = 0x232d36;
+const MUTED: u32 = 0xa0afbe;
+const MINT: u32 = 0x79e2c1;
+const ACTIVE: u32 = 0x1c3834;
+const LILAC: u32 = 0xc2afff;
+const WIDTH: f32 = 744.;
+
+fn row() -> Div {
+    div().flex().items_center()
+}
+
+fn caption(text: impl Into<SharedString>) -> Div {
+    div()
+        .text_size(px(12.))
+        .text_color(rgb(MUTED))
+        .child(text.into())
+}
+
+fn key(text: impl Into<SharedString>) -> Div {
+    caption(text)
+        .text_size(px(11.))
+        .border_1()
+        .border_color(rgb(0x394551))
+        .px_1()
+        .rounded_sm()
+        .flex_shrink_0()
+}
+
+// Use the Windows 11 symbol font for controls. No runtime asset downloads.
+fn icon(glyph: &'static str) -> Div {
+    div()
+        .flex_shrink_0()
+        .font_family("Segoe Fluent Icons")
+        .text_size(px(15.))
+        .child(glyph)
+}
+
+fn scope_icon(shared: bool) -> Div {
+    icon(if shared { "\u{e716}" } else { "\u{e72e}" })
+}
+
+fn mark(side: f32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let at = |x: f32, y: f32| bounds.origin + point(px(x * side), px(y * side));
+            let outer = [
+                (0.50, 0.),
+                (0.94, 0.25),
+                (0.94, 0.75),
+                (0.5, 1.),
+                (0.06, 0.75),
+                (0.06, 0.25),
+            ];
+            let inner = [
+                (0.50, 0.25),
+                (0.72, 0.375),
+                (0.72, 0.625),
+                (0.5, 0.75),
+                (0.28, 0.625),
+                (0.28, 0.375),
+            ];
+            for (i, color) in [0x94f6d4, MINT, 0x41bd9b, 0x2d927f, 0x58cdb0, 0xb0ffe3]
+                .into_iter()
+                .enumerate()
+            {
+                let next = (i + 1) % 6;
+                let mut path = PathBuilder::fill();
+                path.move_to(at(outer[i].0, outer[i].1));
+                for (x, y) in [outer[next], inner[next], inner[i]] {
+                    path.line_to(at(x, y));
+                }
+                path.close();
+                if let Ok(path) = path.build() {
+                    window.paint_path(path, rgb(color));
+                }
+            }
+        },
+    )
+    .size(px(side))
+    .flex_shrink_0()
+}
+
+fn message(item: &Message) -> Div {
+    let user = item.speaker == Speaker::You;
+    let (name, color) = if user {
+        ("You", TEXT)
+    } else {
+        ("Simulator", MINT)
+    };
+    div()
+        .w_full()
+        .py_3()
+        .px_2()
+        .child(
+            row()
+                .gap_2()
+                .text_color(rgb(color))
+                .font_weight(FontWeight::SEMIBOLD)
+                .when_else(
+                    user,
+                    |el| el.child(icon("\u{e77b}")),
+                    |el| el.child(mark(16.)),
+                )
+                .child(name),
+        )
+        .child(
+            div()
+                .mt_1()
+                .pl_6()
+                .text_size(px(16.))
+                .line_height(px(25.))
+                .child(SharedString::new(item.text.clone())),
+        )
+}
+
+impl Desktop {
+    pub fn rail(&self, cx: &Context<Self>) -> Div {
+        let mut entries = div()
+            .id("chats")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.rail_scroll);
+        for (index, chat) in self.chats.iter().enumerate() {
+            let active = index == self.active;
+            entries = entries.child(
+                row()
+                    .id(("chat", index))
+                    .h(px(39.))
+                    .gap_3()
+                    .px_3()
+                    .mb_1()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .when_else(
+                        active,
+                        |el| el.bg(rgb(ACTIVE)).text_color(rgb(MINT)),
+                        |el| el.hover(|s| s.bg(rgb(HOVER))),
+                    )
+                    .child(scope_icon(chat.shared()))
+                    .child(div().flex_1().truncate().child(chat.title.clone()))
+                    .when(index < 9, |el| {
+                        el.child(caption(format!("Alt+{}", index + 1)).text_size(px(11.)))
+                    })
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.execute(Command::Switch(index), window, cx)
+                    })),
+            );
+        }
+        div()
+            .flex()
+            .flex_col()
+            .w(px(246.))
+            .flex_shrink_0()
+            .bg(rgb(RAIL))
+            .border_r_1()
+            .border_color(rgb(LINE))
+            .px_3()
+            .child(
+                row()
+                    .h(px(68.))
+                    .gap_2()
+                    .px_2()
+                    .text_size(px(19.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(mark(26.))
+                    .child("Omnitrix"),
+            )
+            .child(
+                row()
+                    .id("new")
+                    .gap_3()
+                    .px_3()
+                    .h(px(40.))
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(0x34414b))
+                    .cursor_pointer()
+                    .bg(rgb(PANEL))
+                    .hover(|s| s.bg(rgb(HOVER)))
+                    .child(icon("\u{e710}"))
+                    .child(div().flex_1().child("New private chat"))
+                    .child(key("Ctrl+N"))
+                    .on_click(cx.listener(|this, _, w, cx| this.execute(Command::New, w, cx))),
+            )
+            .child(
+                row()
+                    .id("search")
+                    .gap_3()
+                    .mt_1()
+                    .px_3()
+                    .h(px(40.))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(HOVER)))
+                    .child(icon("\u{e721}"))
+                    .child(div().flex_1().child("Search & commands"))
+                    .child(key("Ctrl+K"))
+                    .on_click(cx.listener(|this, _, w, cx| this.show_palette(true, w, cx))),
+            )
+            .child(
+                caption("CHATS")
+                    .mt_6()
+                    .px_3()
+                    .mb_2()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(11.)),
+            )
+            .child(entries)
+            .child(
+                row()
+                    .gap_2()
+                    .border_t_1()
+                    .border_color(rgb(LINE))
+                    .px_2()
+                    .py_4()
+                    .child(icon("\u{e7f4}").text_color(rgb(MUTED)))
+                    .child(caption("In memory  ·  Clears on exit")),
+            )
+    }
+
+    pub fn header(&self, rail: bool, compact: bool, cx: &Context<Self>) -> Div {
+        let chat = self.chat();
+        let (scope, color) = if chat.shared() {
+            ("Shared demo", LILAC)
+        } else {
+            ("Private", MINT)
+        };
+        row()
+            .h(px(60.))
+            .flex_shrink_0()
+            .px_5()
+            .gap_3()
+            .border_b_1()
+            .border_color(rgb(LINE))
+            .when(!rail, |el| {
+                el.child(
+                    row()
+                        .id("open")
+                        .p_2()
+                        .rounded_md()
+                        .gap_2()
+                        .cursor_pointer()
+                        .hover(|s| s.bg(rgb(HOVER)))
+                        .child(icon("\u{e700}"))
+                        .child(key("Ctrl+K"))
+                        .on_click(cx.listener(|this, _, w, cx| this.show_palette(true, w, cx))),
+                )
+            })
+            .child(
+                div()
+                    .truncate()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(16.))
+                    .child(div().truncate().child(chat.title.clone()))
+                    .when(compact, |el| {
+                        el.child(caption("Demo user  /  This PC").font_weight(FontWeight::NORMAL))
+                    }),
+            )
+            .child(
+                row()
+                    .gap_1()
+                    .text_size(px(12.))
+                    .text_color(rgb(color))
+                    .flex_shrink_0()
+                    .child(scope_icon(chat.shared()).text_size(px(12.)))
+                    .child(scope),
+            )
+            .child(div().flex_1())
+            .child(
+                row()
+                    .flex_shrink_0()
+                    .gap_2()
+                    .when(!compact, |el| {
+                        el.child(caption("Demo user   /   This PC"))
+                            .child(div().mx_1().h_3().w(px(1.)).bg(rgb(LINE)))
+                    })
+                    .child(div().size(px(6.)).rounded_full().bg(rgb(0xefbd7c)))
+                    .child(caption("Offline")),
+            )
+    }
+
+    fn welcome(&self, window: &Window, cx: &Context<Self>) -> Div {
+        let shared = self.chat().shared();
+        // Leave room for all five composer rows even at the minimum window height.
+        let short = window.viewport_size().height < px(640.);
+        let compact = window.viewport_size().height < px(510.);
+        let title = if shared {
+            "Try a project handover"
+        } else {
+            "Start a private conversation"
+        };
+        let detail = if shared {
+            "Shared demo only. Nobody else receives messages."
+        } else {
+            "Messages stay on this PC until you close Omnitrix."
+        };
+        let mut examples = div()
+            .w_full()
+            .max_w(px(432.))
+            .flex()
+            .flex_col()
+            .gap(if compact { px(4.) } else { px(8.) })
+            .when(!short, |el| el.mt_5());
+        for (i, (glyph, color, prompt)) in [
+            ("\u{e768}", MINT, SAMPLE),
+            ("\u{e72e}", LILAC, PRIVACY),
+            ("\u{e765}", 0x95c8fa, SHORTCUTS),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            examples = examples.child(
+                row()
+                    .id(("sample", i))
+                    .h(if compact { px(31.) } else { px(44.) })
+                    .px_4()
+                    .gap_3()
+                    .rounded_lg()
+                    .bg(rgb(RAIL))
+                    .border_1()
+                    .border_color(rgb(LINE))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(HOVER)).border_color(rgb(0x435261)))
+                    .child(icon(glyph).text_color(rgb(color)))
+                    .child(div().flex_1().child(prompt))
+                    .child(icon("\u{e72a}").text_color(rgb(MUTED)).text_size(px(12.)))
+                    .on_click(cx.listener(move |this, _, w, cx| {
+                        this.execute(Command::Example(prompt), w, cx)
+                    })),
+            );
+        }
+        div()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .flex()
+            .flex_col()
+            .justify_center()
+            .items_center()
+            .when(!short, |el| {
+                el.child(mark(50.))
+                    .child(
+                        div()
+                            .mt_4()
+                            .text_size(px(26.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title),
+                    )
+                    .child(caption(detail).mt_1().text_size(px(14.)))
+            })
+            .child(examples)
+    }
+
+    pub fn transcript(&self, window: &Window, cx: &Context<Self>) -> Div {
+        if self.chat().session.messages().is_empty() {
+            return self.welcome(window, cx);
+        }
+        let desktop = cx.entity();
+        let index = self.active;
+        let transcript = list(self.chat().transcript.clone(), move |i, _, cx: &mut App| {
+            message(&desktop.read(cx).chats[index].session.messages()[i]).into_any_element()
+        })
+        .flex_1()
+        .min_h_0()
+        .w_full();
+        div()
+            .w_full()
+            .max_w(px(WIDTH))
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .py_3()
+            .child(transcript)
+    }
+
+    pub fn composer(&self, window: &Window, cx: &Context<Self>) -> Div {
+        let draft = &self.chat().draft;
+        let focused = draft.focus_handle(cx).is_focused(window);
+        let border = if focused { 0x498e81 } else { LINE };
+        let controls = row()
+            .gap_2()
+            .mt_2()
+            .px_1()
+            .child(icon("\u{e7f4}").text_color(rgb(MUTED)))
+            .child(caption("Local simulator"))
+            .child(div().flex_1())
+            .when(!self.chat().session.messages().is_empty(), |el| {
+                el.child(
+                    row()
+                        .id("clear")
+                        .gap_2()
+                        .cursor_pointer()
+                        .p_2()
+                        .rounded_md()
+                        .hover(|s| s.bg(rgb(HOVER)))
+                        .text_color(rgb(MUTED))
+                        .child(icon("\u{e74d}").text_size(px(13.)))
+                        .child(caption("Clear chat"))
+                        .on_click(
+                            cx.listener(|this, _, w, cx| this.execute(Command::Clear, w, cx)),
+                        ),
+                )
+            })
+            .child(
+                row()
+                    .id("send")
+                    .gap_2()
+                    .px_3()
+                    .h(px(32.))
+                    .rounded_md()
+                    .bg(rgb(MINT))
+                    .text_color(rgb(0x0c2b25))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(0xa4f5da)))
+                    .child("Send")
+                    .child(icon("\u{e74a}").text_size(px(12.)))
+                    .on_click(cx.listener(|this, _, w, cx| this.send(w, cx))),
+            );
+        div()
+            .w_full()
+            .max_w(px(WIDTH))
+            .flex_shrink_0()
+            .pb_4()
+            .child(
+                div()
+                    .bg(rgb(PANEL))
+                    .rounded_xl()
+                    .p_3()
+                    .border_1()
+                    .border_color(rgb(border))
+                    .child(
+                        Input::new(draft)
+                            .appearance(false)
+                            .w_full()
+                            .text_size(px(16.)),
+                    )
+                    .child(controls),
+            )
+            .child(
+                row()
+                    .justify_center()
+                    .mt_2()
+                    .gap_2()
+                    .child(key("Enter"))
+                    .child(caption("Send"))
+                    .child(key("Shift+Enter").ml_2())
+                    .child(caption("New line")),
+            )
+    }
+
+    pub fn command_palette(&self, cx: &Context<Self>) -> Div {
+        let mut results = div()
+            .id("results")
+            .max_h(px(260.))
+            .overflow_y_scroll()
+            .track_scroll(&self.results_scroll);
+        let choices = self.choices(cx);
+        if choices.is_empty() {
+            results = results.child(caption("No matching chat or command").p_4());
+        }
+        for (i, choice) in choices.into_iter().enumerate() {
+            let command = choice.command;
+            let symbol = match command {
+                Command::Switch(index) => scope_icon(self.chats[index].shared()),
+                Command::New => icon("\u{e710}"),
+                Command::Example(_) => icon("\u{e768}"),
+                Command::Clear => icon("\u{e74d}"),
+            };
+            results = results.child(
+                row()
+                    .id(("choice", i))
+                    .px_3()
+                    .gap_3()
+                    .h(px(38.))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .when(i == self.selected, |el| {
+                        el.bg(rgb(ACTIVE)).text_color(rgb(MINT))
+                    })
+                    .hover(|s| s.bg(rgb(HOVER)))
+                    .child(symbol)
+                    .child(div().flex_1().truncate().child(choice.title))
+                    .child(caption(choice.hint))
+                    .on_click(cx.listener(move |this, _, w, cx| this.execute(command, w, cx))),
+            );
+        }
+        div()
+            .absolute()
+            .inset_0()
+            .occlude()
+            .bg(rgba(0x050810aa))
+            .flex()
+            .flex_col()
+            .items_center()
+            .pt_10()
+            .px_5()
+            .child(
+                div()
+                    .w_full()
+                    .max_w(px(500.))
+                    .rounded_xl()
+                    .bg(rgb(PANEL))
+                    .p_2()
+                    .shadow_lg()
+                    .border_1()
+                    .border_color(rgb(0x42525d))
+                    .on_mouse_down_out(
+                        cx.listener(|this, _, w, cx| this.show_palette(false, w, cx)),
+                    )
+                    .child(
+                        row()
+                            .gap_2()
+                            .px_3()
+                            .py_2()
+                            .mb_1()
+                            .border_b_1()
+                            .border_color(rgb(LINE))
+                            .child(icon("\u{e721}"))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .child(Input::new(&self.search).appearance(false)),
+                            )
+                            .child(key("Esc").on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, w, cx| this.show_palette(false, w, cx)),
+                            )),
+                    )
+                    .child(results)
+                    .child(
+                        caption("↑ ↓   Navigate        Enter   Select        Esc   Close")
+                            .px_3()
+                            .pt_2()
+                            .pb_1(),
+                    ),
+            )
+    }
+}

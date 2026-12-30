@@ -1,5 +1,14 @@
 # Omnitrix architecture · proposed v1
 
+## Open-source reuse
+
+Evaluate existing free and open-source software first for **every component**, including developer tools and deployment. Prefer a maintained library, executable or service with a narrow integration point. Check its license and redistribution obligations, security history, update path, resource use and offline behaviour. Record the reason for custom infrastructure when an existing option falls short.
+
+* Desktop uses GPUI and GPUI Component for native rendering and text editing. Keep browser features disabled. Evaluate Ratatui and Compose for the other clients.
+* Harness adapters should reuse supported agent CLIs or SDKs, OS credential stores and existing sandbox tools. Keep credentials and execution local to the harness.
+* Server candidates include tonic and Prost for RPC, Axum for HTTP, an existing MCP SDK, and PostgreSQL for transactions, search and access control. Measure retrieval before adding pgvector.
+* Keep integrations behind their owning component's boundary. Test the shared contracts with deterministic fixtures, and preserve independent builds and releases.
+
 ## Ownership
 
 One repository keeps contracts and compatibility tests together. Release desktop, harness and server independently. The orchestrator is a module inside the server. Two users do not warrant a separate queue cluster or scheduling service.

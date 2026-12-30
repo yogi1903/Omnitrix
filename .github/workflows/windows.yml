@@ -1,0 +1,16 @@
+name: Windows desktop
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test -p omni-session
+      - run: cargo build -p omni-desktop

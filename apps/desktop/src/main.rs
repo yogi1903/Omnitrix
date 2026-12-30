@@ -14,7 +14,17 @@ use workspace::{Command, Desktop, ReviewKind};
 
 actions!(
     omnitrix,
-    [NewChat, Commands, Skills, Handover, ApplyDraft, AllowOnce, DenyOnce, Stop]
+    [
+        NewChat,
+        Commands,
+        Skills,
+        Handover,
+        ApplyDraft,
+        AllowOnce,
+        DenyOnce,
+        Stop,
+        OpenProject
+    ]
 );
 
 impl Desktop {
@@ -66,6 +76,9 @@ impl Render for Desktop {
                 this.show_palette(!this.palette, window, cx)
             }))
             .on_action(cx.listener(|this, _: &Skills, window, cx| this.browse_skills(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenProject, window, cx| {
+                this.execute(Command::OpenProject, window, cx)
+            }))
             .on_action(cx.listener(|this, _: &Handover, window, cx| {
                 this.execute(Command::Review(ReviewKind::Handover), window, cx)
             }))
@@ -145,6 +158,7 @@ fn main() {
             KeyBinding::new("ctrl-.", Stop, None),
             KeyBinding::new("ctrl-n", NewChat, None),
             KeyBinding::new("ctrl-k", Commands, None),
+            KeyBinding::new("ctrl-o", OpenProject, None),
             KeyBinding::new("ctrl-j", Skills, None),
             KeyBinding::new("ctrl-h", Handover, None),
             KeyBinding::new("ctrl-enter", ApplyDraft, Some("Input")),

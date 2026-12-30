@@ -97,7 +97,84 @@ fn mark(side: f32) -> impl IntoElement {
     .flex_shrink_0()
 }
 
-fn message(item: &Message, index: usize) -> Div {
+fn safe_markdown(raw: &str) -> bool {
+    use markdown::mdast::Node;
+    fn safe(node: &Node) -> bool {
+        match node {
+            Node::Html(_) | Node::Image(_) | Node::ImageReference(_) | Node::Definition(_) => false,
+            Node::Link(link) if !link.url.starts_with("https://") => false,
+            _ => node
+                .children()
+                .is_none_or(|children| children.iter().all(safe)),
+        }
+    }
+    markdown::to_mdast(raw, &markdown::ParseOptions::gfm()).is_ok_and(|doc| safe(&doc))
+}
+
+fn diff_lines(raw: &str) -> Div {
+    let mut block = div()
+        .w_full()
+        .bg(rgb(CANVAS))
+        .font_family("Consolas")
+        .text_size(px(13.))
+        .line_height(px(20.));
+    for line in raw.lines() {
+        let (fg, bg) =
+            if line.starts_with("+++") || line.starts_with("---") || line.starts_with("@@") {
+                (LILAC, 0x242339)
+            } else if line.starts_with('+') {
+                (MINT, 0x183731)
+            } else if line.starts_with('-') {
+                (0xffb8b5, 0x402428)
+            } else {
+                (TEXT, CANVAS)
+            };
+        block = block.child(
+            div()
+                .w_full()
+                .px_2()
+                .bg(rgb(bg))
+                .text_color(rgb(fg))
+                .child(line.to_owned()),
+        );
+    }
+    block
+}
+
+fn message(
+    item: &Message,
+    index: usize,
+    chat: usize,
+    streaming: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let raw = SharedString::new(item.text.clone());
+    let mut body = div().mt_1().pl_6().text_size(px(16.)).line_height(px(25.));
+    if item.speaker == Speaker::Hermes && !streaming {
+        if let Some(diff) = raw.split_once('\n').and_then(|(prefix, text)| {
+            let fence = prefix.strip_suffix("diff")?;
+            if fence.len() < 3 || !fence.chars().all(|c| c == '~') {
+                return None;
+            }
+            text.strip_suffix(fence)?.strip_suffix('\n')
+        }) {
+            body = body.child(diff_lines(diff));
+        } else if safe_markdown(&raw) {
+            let id: SharedString = format!("answer-{chat}-{index}").into();
+            body = body.child(
+                gpui_component::text::TextView::markdown(id, raw, window, cx)
+                    .scrollable(false)
+                    .selectable(true)
+                    .w_full(),
+            );
+        } else {
+            body = body.child(raw);
+        }
+    } else {
+        body = body.child(raw);
+    }
+
     let copy = item.text.clone();
     let user = item.speaker == Speaker::You;
     let (name, color) = if user {
@@ -138,14 +215,7 @@ fn message(item: &Message, index: usize) -> Div {
                         }),
                 ),
         )
-        .child(
-            div()
-                .mt_1()
-                .pl_6()
-                .text_size(px(16.))
-                .line_height(px(25.))
-                .child(SharedString::new(item.text.clone())),
-        )
+        .child(body)
 }
 
 impl Desktop {
@@ -248,6 +318,22 @@ impl Desktop {
                     .on_click(cx.listener(|this, _, w, cx| this.browse_skills(w, cx))),
             )
             .child(
+                row()
+                    .id("open-project")
+                    .gap_3()
+                    .px_3()
+                    .h(px(40.))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(HOVER)))
+                    .child(icon("\u{e838}"))
+                    .child(div().flex_1().child("Open project"))
+                    .child(key("Ctrl+O"))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.execute(Command::OpenProject, window, cx)
+                    })),
+            )
+            .child(
                 caption("CHATS")
                     .mt_6()
                     .px_3()
@@ -321,8 +407,19 @@ impl Desktop {
                     .flex_shrink_0()
                     .gap_2()
                     .when(!compact, |el| {
-                        el.child(caption("Local user   /   This PC"))
-                            .child(div().mx_1().h_3().w(px(1.)).bg(rgb(LINE)))
+                        el.child(
+                            caption(
+                                chat.session
+                                    .workspace
+                                    .as_deref()
+                                    .and_then(|p| std::path::Path::new(p).file_name())
+                                    .map(|s| s.to_string_lossy().into_owned())
+                                    .unwrap_or_else(|| "Local user   /   This PC".into()),
+                            )
+                            .max_w(px(175.))
+                            .truncate(),
+                        )
+                        .child(div().mx_1().h_3().w(px(1.)).bg(rgb(LINE)))
                     })
                     .child(div().size(px(6.)).rounded_full().bg(rgb(0xefbd7c)))
                     .child(caption("Local")),
@@ -334,12 +431,17 @@ impl Desktop {
         // Leave room for all five composer rows even at the minimum window height.
         let short = window.viewport_size().height < px(640.);
         let compact = window.viewport_size().height < px(510.);
-        let title = if shared {
+        let project = self.chat().session.workspace.is_some();
+        let title = if project {
+            "Explore your project"
+        } else if shared {
             "Try a project handover"
         } else {
             "Start a private conversation"
         };
-        let detail = if shared {
+        let detail = if project {
+            "Review each action. Terminal changes stay in a temporary copy."
+        } else if shared {
             "Shared demo only. Nobody else receives messages."
         } else {
             "Chats stay on this PC. Hindsight memory requires approval."
@@ -351,11 +453,19 @@ impl Desktop {
             .flex_col()
             .gap(if compact { px(4.) } else { px(8.) })
             .when(!short, |el| el.mt_5());
-        for (i, (glyph, color, prompt)) in [
-            ("\u{e768}", MINT, SAMPLE),
-            ("\u{e72e}", LILAC, TIME_PROMPT),
-            ("\u{e765}", 0x95c8fa, RECALL_PROMPT),
-        ]
+        for (i, (glyph, color, prompt)) in if project {
+            [
+                ("\u{e838}", MINT, "/ls"),
+                ("\u{e943}", LILAC, "/diff"),
+                ("\u{e756}", 0x95c8fa, "/run ls -la"),
+            ]
+        } else {
+            [
+                ("\u{e768}", MINT, SAMPLE),
+                ("\u{e72e}", LILAC, TIME_PROMPT),
+                ("\u{e765}", 0x95c8fa, RECALL_PROMPT),
+            ]
+        }
         .into_iter()
         .enumerate()
         {
@@ -407,9 +517,19 @@ impl Desktop {
         }
         let desktop = cx.entity();
         let index = self.active;
-        let transcript = list(self.chat().transcript.clone(), move |i, _, cx: &mut App| {
-            message(&desktop.read(cx).chats[index].session.messages()[i], i).into_any_element()
-        })
+        let transcript = list(
+            self.chat().transcript.clone(),
+            move |i, window, cx: &mut App| {
+                let d = desktop.read(cx);
+                let items = d.chats[index].session.messages();
+                let streaming = d.run.is_some() && i + 1 == items.len();
+                let msg = Message {
+                    speaker: items[i].speaker,
+                    text: items[i].text.clone(),
+                };
+                message(&msg, i, index, streaming, window, cx).into_any_element()
+            },
+        )
         .flex_1()
         .min_h_0()
         .w_full();
@@ -558,7 +678,7 @@ impl Desktop {
             .child(
                 div()
                     .w_full()
-                    .max_w(px(610.))
+                    .max_w(px(820.))
                     .bg(rgb(PANEL))
                     .border_1()
                     .border_color(rgb(LINE))
@@ -577,12 +697,12 @@ impl Desktop {
                     .child(
                         div()
                             .id("arguments")
-                            .max_h(px(138.))
                             .overflow_y_scroll()
                             .p_3()
                             .rounded_md()
                             .bg(rgb(CANVAS))
-                            .child(request.details.clone()),
+                            .max_h(px(240.))
+                            .child(diff_lines(&request.details)),
                     )
                     .child(caption(
                         "Only this call will run. The request expires in two minutes.",
@@ -627,7 +747,7 @@ impl Desktop {
         let (title, note, action) = match review.kind {
             ReviewKind::Skill(i) => (SKILLS[i].title, "Edit the instructions before inserting. No tools will run.", "Insert in draft"),
             ReviewKind::Handover => ("Review handover", "Check for sensitive details. Opens an unsent draft in a new chat with the same scope.", "Create draft"),
-            ReviewKind::Licence => ("Hermes Agent", "Nous Research  ·  Third-party notices", ""),
+            ReviewKind::Licence => ("Open-source credits", "Omnitrix  ·  Third-party notices", ""),
         };
         let licence = review.kind == ReviewKind::Licence;
         div()
@@ -743,6 +863,7 @@ impl Desktop {
             let symbol = match command {
                 Command::Switch(index) => scope_icon(self.chats[index].shared()),
                 Command::New => icon("\u{e710}"),
+                Command::OpenProject | Command::Detach => icon("\u{e838}"),
                 Command::Copy | Command::Insert(_) => icon("\u{e8c8}"),
                 Command::Example(_) => icon("\u{e768}"),
                 Command::Clear | Command::ConfirmClear => icon("\u{e74d}"),
@@ -817,5 +938,19 @@ impl Desktop {
                             .pb_1(),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn markdown_disallows_automatic_loads_and_unsafe_targets() {
+        assert!(safe_markdown(
+            "# Header\n\n**bold**\n\n```rust\nlet x=1;\n```"
+        ));
+        assert!(!safe_markdown("![remote](https://example.org/img.png)"));
+        assert!(!safe_markdown("<img src='file:///C:/private'>"));
+        assert!(!safe_markdown("[link](file:///C:/secret)"));
     }
 }

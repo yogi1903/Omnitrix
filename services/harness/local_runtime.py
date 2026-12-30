@@ -18,9 +18,9 @@ children = {}
 http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-def request(url, payload=None, timeout=120):
+def request(url, payload=None, timeout=120, method=None):
     body = json.dumps(payload).encode() if payload is not None else None
-    req = urllib.request.Request(url, data=body, headers={
+    req = urllib.request.Request(url, data=body, method=method, headers={
         "Content-Type": "application/json", "Authorization": "Bearer " + KEY})
     with http.open(req, timeout=timeout) as response:
         return json.loads(response.read(4_000_000))

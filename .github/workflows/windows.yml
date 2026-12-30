@@ -36,6 +36,11 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo fmt --check
-      - run: python -m unittest -v test_worker
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m venv ../../target/workspace-env
+      - run: ../../target/workspace-env/Scripts/python.exe -m pip install -r requirements-workspace.txt
+      - run: ../../target/workspace-env/Scripts/python.exe -m unittest -v test_worker test_project
       - run: cargo test --locked
       - run: cargo build --locked

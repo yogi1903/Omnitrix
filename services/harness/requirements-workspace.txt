@@ -1,0 +1,4 @@
+bashkit==0.26.0
+dulwich==1.2.22
+mcp==1.30.0
+pywin32==312

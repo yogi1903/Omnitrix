@@ -2,6 +2,8 @@
 
 The single-user desktop uses the [local Hermes worker](../services/harness/README.md), Unsloth Qwen4 through llama.cpp and Hindsight OSS. Other backend components remain candidates for multi-user deployment. The [HAPI and ACP with DBOS comparison](backend-comparison.md) records the earlier measurements and trade-offs.
 
+The [Strands and Hermes comparison](strands-vs-hermes.md) includes local Qwen4 measurements and approval tests. The [project tools](../services/harness/README.md#project-tools) use Bashkit, Dulwich and the official MCP SDK independently of the agent loop.
+
 ## Shortlist for a two-person pilot
 
 | Responsibility | First candidate | What remains in Omnitrix |

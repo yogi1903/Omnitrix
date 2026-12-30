@@ -32,6 +32,12 @@ if (!(Test-Path target/hindsight/Scripts/python.exe)) {
 }
 & $uv pip install --python target/hindsight/Scripts/python.exe 'hindsight-api-slim[local-onnx,embedded-db]==1.4.1' 'flashrank==0.2.10'
 if ($LASTEXITCODE) { throw 'Hindsight installation failed' }
+if (!(Test-Path target/workspace-env/Scripts/python.exe)) {
+    & $uv venv target/workspace-env --python 3.12
+    if ($LASTEXITCODE) { throw 'Workspace environment failed' }
+}
+& $uv pip install --python target/workspace-env/Scripts/python.exe -r services/harness/requirements-workspace.txt
+if ($LASTEXITCODE) { throw 'Workspace tools installation failed' }
 
 $ErrorActionPreference="Stop"
 $archives=@{

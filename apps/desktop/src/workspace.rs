@@ -46,6 +46,8 @@ impl Chat {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Command {
     New,
+    OpenProject,
+    Detach,
     Switch(usize),
     Example(&'static str),
     Clear,
@@ -200,7 +202,52 @@ impl Desktop {
                 },
             });
         }
+        choices.push(Choice {
+            command: Command::OpenProject,
+            title: "Open project in new chat".into(),
+            hint: "Ctrl+O".into(),
+        });
+        if self.chat().session.workspace.is_some() {
+            choices.push(Choice {
+                command: Command::Detach,
+                title: "Disconnect project folder".into(),
+                hint: "This chat".into(),
+            });
+            for (prompt, label) in [
+                ("/diff", "Git diff · working tree"),
+                ("/diff --cached", "Git diff · staged"),
+                ("/ls", "List workspace files"),
+                ("/mcp", "Discover MCP tools"),
+            ] {
+                choices.push(Choice {
+                    command: Command::Example(prompt),
+                    title: label.into(),
+                    hint: prompt.into(),
+                });
+            }
+            for (prefix, label) in [
+                ("/run ", "Sandbox terminal"),
+                ("/read ", "Read file"),
+                ("/write ", "Review file edit"),
+                ("/mcp ", "Call an MCP tool"),
+            ] {
+                choices.push(Choice {
+                    command: Command::Insert(prefix),
+                    title: label.into(),
+                    hint: prefix.into(),
+                });
+            }
+        }
+        choices.push(Choice {
+            command: Command::Example("/memories"),
+            title: "Browse Hindsight facts".into(),
+            hint: "/memories".into(),
+        });
         for (prefix, label) in [
+            ("/ask ", "Ask with Hindsight sources"),
+            ("/correct ", "Correct a memory by ID"),
+            ("/forget ", "Retire a memory by ID"),
+            ("/restore ", "Restore a memory by ID"),
             ("/remember ", "Remember a fact in Hindsight"),
             ("/recall ", "Recall from Hindsight"),
             ("/note ", "Save a local note"),
@@ -241,8 +288,8 @@ impl Desktop {
         }
         choices.push(Choice {
             command: Command::Review(ReviewKind::Licence),
-            title: "Hermes credits, licence and notices".into(),
-            hint: "MIT".into(),
+            title: "Open-source credits, licences and notices".into(),
+            hint: "FOSS".into(),
         });
         if self.skills_only {
             choices.clear();
@@ -266,6 +313,47 @@ impl Desktop {
             return;
         }
         match command {
+            Command::Detach => {
+                self.chats[self.active].session.workspace = None;
+                self.save(self.active);
+            }
+            Command::OpenProject => {
+                let picker = cx.prompt_for_paths(gpui::PathPromptOptions {
+                    files: false,
+                    directories: true,
+                    multiple: false,
+                    prompt: Some("Open project".into()),
+                });
+                cx.spawn_in(window, async move |this, cx| {
+                    if let Ok(Ok(Some(paths))) = picker.await {
+                        let Some(path) = paths.first() else { return };
+                        let _ = this.update_in(cx, |desktop, window, cx| {
+                            if desktop.run.is_some() || desktop.review.is_some() {
+                                return;
+                            }
+                            let Some(folder) = path.to_str() else { return };
+                            let folder = folder.strip_prefix(r"\\?\").unwrap_or(folder);
+                            if folder.starts_with("\\\\")
+                                || folder.starts_with("UNC\\")
+                                || path.parent().is_none()
+                            {
+                                desktop.warning = Some("Select a local project directory.".into());
+                                cx.notify();
+                                return;
+                            }
+                            desktop.execute(Command::New, window, cx);
+                            let chat = &mut desktop.chats[desktop.active];
+                            chat.session.workspace = Some(folder.to_owned());
+                            if let Some(name) = path.file_name() {
+                                chat.title = name.to_string_lossy().to_string().into();
+                            }
+                            desktop.save(desktop.active);
+                            cx.notify();
+                        });
+                    }
+                })
+                .detach();
+            }
             Command::Review(kind) => {
                 let text: SharedString = match kind {
                     ReviewKind::Skill(i) => SKILLS[i].instructions().into(),
@@ -275,7 +363,9 @@ impl Desktop {
                         };
                         text.into()
                     }
-                    ReviewKind::Licence => NOTICE.into(),
+                    ReviewKind::Licence => {
+                        format!("{}\n\n{NOTICE}", include_str!("../../../THIRD_PARTY.md")).into()
+                    }
                 };
                 let editor = cx.new(|cx| {
                     InputState::new(window, cx)

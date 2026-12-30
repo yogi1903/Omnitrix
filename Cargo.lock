@@ -3914,6 +3914,7 @@ dependencies = [
  "async-channel 2.5.0",
  "gpui",
  "gpui-component",
+ "markdown",
  "omni-session",
  "serde",
  "serde_json",

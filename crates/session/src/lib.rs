@@ -26,6 +26,8 @@ pub struct Message {
 #[derive(Default, Serialize, Deserialize)]
 pub struct Session {
     scope: Scope,
+    #[serde(default)]
+    pub workspace: Option<String>,
     messages: Vec<Message>,
 }
 

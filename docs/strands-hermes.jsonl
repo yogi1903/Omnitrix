@@ -1,0 +1,24 @@
+{"framework": "strands", "imports": 18.354, "rss": 140.1}
+{"framework": "strands", "task": "simple", "elapsed": 8.328, "answer": "126\n", "rss": 166.5, "correct": true, "chunks": 3, "attempts": 0, "reads": 0, "first": 8.187}
+{"framework": "strands", "task": "repeat", "elapsed": 0.902, "answer": "96\n", "rss": 167.2, "correct": true, "chunks": 2, "attempts": 1, "reads": 0, "first": 0.822}
+{"framework": "strands", "task": "history", "elapsed": 0.474, "answer": "teal\n", "rss": 167.3, "correct": true, "chunks": 2, "attempts": 0, "reads": 0, "first": 0.394}
+{"framework": "strands", "task": "allow", "elapsed": 0.844, "answer": "amber\n", "rss": 168.0, "correct": true, "chunks": 1, "attempts": 1, "reads": 1, "first": 0.792}
+{"framework": "strands", "task": "deny", "elapsed": 0.961, "answer": "DENIED\n", "rss": 168.1, "correct": true, "chunks": 2, "attempts": 1, "reads": 0, "first": 0.901}
+{"framework": "hermes", "imports": 4.808, "rss": 164.7}
+{"framework": "hermes", "task": "simple", "elapsed": 5.094, "answer": "126", "rss": 246.6, "correct": true, "chunks": 3, "attempts": 0, "reads": 0, "first": 4.962}
+{"framework": "hermes", "task": "repeat", "elapsed": 0.352, "answer": "96", "rss": 246.7, "correct": true, "chunks": 2, "attempts": 0, "reads": 0, "first": 0.234}
+{"framework": "hermes", "task": "history", "elapsed": 0.415, "answer": "teal", "rss": 246.8, "correct": true, "chunks": 2, "attempts": 0, "reads": 0, "first": 0.351}
+{"framework": "hermes", "task": "allow", "elapsed": 1.047, "answer": "amber", "rss": 247.1, "correct": true, "chunks": 1, "attempts": 1, "reads": 1, "first": 0.983}
+{"framework": "hermes", "task": "deny", "elapsed": 1.023, "answer": "DENIED", "rss": 247.2, "correct": true, "chunks": 2, "attempts": 1, "reads": 0, "first": 0.944}
+{"framework": "hermes", "imports": 3.011, "rss": 164.3}
+{"framework": "hermes", "task": "simple", "elapsed": 4.505, "answer": "126", "rss": 246.3, "correct": true, "chunks": 3, "attempts": 0, "reads": 0, "first": 4.382}
+{"framework": "hermes", "task": "repeat", "elapsed": 0.308, "answer": "96", "rss": 246.4, "correct": true, "chunks": 2, "attempts": 0, "reads": 0, "first": 0.221}
+{"framework": "hermes", "task": "history", "elapsed": 0.458, "answer": "teal", "rss": 246.5, "correct": true, "chunks": 2, "attempts": 0, "reads": 0, "first": 0.373}
+{"framework": "hermes", "task": "allow", "elapsed": 1.0, "answer": "amber", "rss": 246.9, "correct": true, "chunks": 1, "attempts": 1, "reads": 1, "first": 0.927}
+{"framework": "hermes", "task": "deny", "elapsed": 1.229, "answer": "DENIED", "rss": 247.0, "correct": true, "chunks": 2, "attempts": 1, "reads": 0, "first": 1.086}
+{"framework": "strands", "imports": 2.845, "rss": 130.9}
+{"framework": "strands", "task": "simple", "elapsed": 1.095, "answer": "126\n", "rss": 154.3, "correct": true, "chunks": 3, "attempts": 0, "reads": 0, "first": 1.031}
+{"framework": "strands", "task": "repeat", "elapsed": 0.73, "answer": "96\n", "rss": 155.8, "correct": true, "chunks": 2, "attempts": 1, "reads": 0, "first": 0.684}
+{"framework": "strands", "task": "history", "elapsed": 0.321, "answer": "teal\n", "rss": 156.6, "correct": true, "chunks": 2, "attempts": 0, "reads": 0, "first": 0.272}
+{"framework": "strands", "task": "allow", "elapsed": 0.708, "answer": "amber\n", "rss": 157.3, "correct": true, "chunks": 1, "attempts": 1, "reads": 1, "first": 0.671}
+{"framework": "strands", "task": "deny", "elapsed": 0.739, "answer": "DENIED\n", "rss": 158.1, "correct": true, "chunks": 2, "attempts": 1, "reads": 0, "first": 0.685}

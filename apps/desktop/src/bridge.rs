@@ -122,6 +122,7 @@ impl Desktop {
         self.serial += 1;
         let id = self.serial;
         let chat = &mut self.chats[self.active];
+        let workspace = chat.session.workspace.clone();
         let history: Vec<_> = chat
             .session
             .context()
@@ -158,7 +159,9 @@ impl Desktop {
             approval: None,
         });
         self.refresh_reply();
-        self.post(json!({"kind":"turn","run":id,"prompt":prompt,"history":history}));
+        self.post(
+            json!({"kind":"turn","run":id,"prompt":prompt,"history":history,"workspace":workspace}),
+        );
         true
     }
 

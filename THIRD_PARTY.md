@@ -19,12 +19,26 @@ The [Windows setup script](scripts/setup-local.ps1) fetches upstream packages in
 | Hindsight OSS and contributors | [hindsight-api-slim 1.4.1](https://pypi.org/project/hindsight-api-slim/1.4.1/) for private memory | MIT |
 | Hindsight local dependencies | [pg0](https://pypi.org/project/pg0-embedded/), [PostgreSQL](https://www.postgresql.org/), [pgvector](https://github.com/pgvector/pgvector), [ONNX Runtime](https://onnxruntime.ai/), [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small), [FlashRank](https://github.com/PrithivirajDamodaran/FlashRank) with MS MARCO TinyBERT | See linked projects and model cards |
 
+## Workspace and evaluation tools
+
+These projects are installed separately. No source from the Python packages is vendored. Keep their licence files and applicable notices with any redistributed copies.
+
+| Component | Use | Licence |
+| --- | --- | --- |
+| [Bashkit 0.26.0](https://github.com/everruns/bashkit) by Everruns and contributors | In-memory shell interpreter | MIT |
+| [Dulwich 1.2.22](https://github.com/jelmer/dulwich) by Jelmer Vernooĳ and contributors | Git object, ref and index reader | Apache-2.0 OR GPL-2.0-or-later, Apache-2.0 chosen here |
+| [Model Context Protocol Python SDK 1.30.0](https://github.com/modelcontextprotocol/python-sdk) | stdio client and built-in FastMCP server | MIT |
+| [pywin32 312](https://github.com/mhammond/pywin32) by Mark Hammond and contributors | Windows job limits and child cleanup | PSF, see upstream package licence files |
+| [Strands Harness 0.8.0 and Strands Agents 1.71.0](https://github.com/strands-agents/harness-sdk) | Optional comparison only | Apache-2.0. Both packages carry the notice “Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.” |
+| [psutil 7.2.2](https://github.com/giampaolo/psutil) by Giampaolo Rodola and contributors | Worker memory samples in the optional comparison | BSD-3-Clause |
+
 ## Direct Rust dependencies
 
 | Project | Used for | Declared licence |
 | --- | --- | --- |
+| [markdown-rs 1.0.0](https://github.com/wooorm/markdown-rs) by Titus Wormer and contributors | Inspect Markdown before native rendering | MIT |
 | [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) by Zed Industries | Native rendering | Apache-2.0 |
-| [GPUI Component](https://github.com/longbridge/gpui-component) by Longbridge | Native editor and input handling | Apache-2.0 |
+| [GPUI Component](https://github.com/longbridge/gpui-component) by Longbridge | Native editor, Markdown display and syntax highlighting | Apache-2.0 |
 | [Agent Client Protocol Rust SDK](https://github.com/agentclientprotocol/rust-sdk) | Protocol and stdio client | Apache-2.0 |
 | [async-io](https://github.com/smol-rs/async-io), [async-process](https://github.com/smol-rs/async-process), [futures-lite](https://github.com/smol-rs/futures-lite) | Harness process, timers and futures | Apache-2.0 OR MIT |
 | [tempfile](https://github.com/Stebalien/tempfile) | Temporary probe profile | MIT OR Apache-2.0 |

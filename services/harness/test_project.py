@@ -16,6 +16,7 @@ class WorkspaceTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.parent = Path(tmp.name)
+        self.enterContext(patch.object(worker.runtime, "DATA", self.parent / "profile"))
         self.root = self.parent / "selected project"
         self.root.mkdir()
         self.file = self.root / "sample.txt"

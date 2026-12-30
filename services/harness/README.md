@@ -2,18 +2,59 @@
 
 ## Live single-user worker
 
-The desktop starts [worker.py](worker.py) over private stdin and stdout. The worker uses the pinned upstream Hermes Python agent directly. This gives the single-user client a streaming callback and an explicit registry of four base tools and six additional tools in a project chat. The Rust ACP compatibility probe below remains separately buildable. Neither the worker nor the probe imports GPUI. See [Windows setup](../../README.md) and [credits](../../THIRD_PARTY.md).
+The desktop starts [worker.py](worker.py) over private stdin and stdout. The worker uses the pinned upstream Hermes Python agent directly. This gives the single-user client a streaming callback and an explicit registry of four base tools and up to twelve additional project tools. The Rust ACP compatibility probe below remains separately buildable. Neither the worker nor the probe imports GPUI. See [Windows setup](../../README.md) and [credits](../../THIRD_PARTY.md).
 
 One JSON line represents one event. The desktop sends a turn with a monotonically increasing run ID, prompt and recent history. The worker returns status and delta events, then done or error. Each approval event names the operation and supplies a fresh random ticket for the exact arguments held by the worker. A decision must match both the active run and the pending ticket. Denial, timeout and cancellation prevent dispatch. Stop requests do not roll back completed effects. No approval survives a restart.
 
-[local_runtime.py](local_runtime.py) launches a loopback-only llama.cpp process with an ephemeral bearer key. Hindsight starts on the first approved memory action and uses a separate process and database instance. The bank is fixed in the worker. A remote server should own that policy before adding other users. Use /ask to approve retrieval before the question goes to Hermes. The source list shows the retrieval set, which may include irrelevant facts. /memories accepts a text filter or --retired and returns up to 12 facts. Use /correct, /forget and /restore with a fact UUID. Retirement changes its state to invalidated and retains history. These maintenance commands are unavailable to the model.
+[local_runtime.py](local_runtime.py) launches a loopback-only llama.cpp process with an ephemeral bearer key. Hindsight starts on the first approved memory action and uses a separate process and database instance. The worker selects the private bank for ordinary chats and a separate bank per project, derived from the normalized absolute path and directory identity. Moving or replacing a folder creates a different scope. Existing personal memories stay in the original bank. A remote server should own that policy before adding other users. Use /ask to approve retrieval before the question goes to Hermes. The source list shows the retrieval set, which may include irrelevant facts. /memories accepts a text filter or --retired and returns up to 12 facts. Use /correct, /forget and /restore with a fact UUID. Retirement changes its state to invalidated and retains history. These maintenance commands are unavailable to the model.
+
+## Coding turns
+
+Use **Ctrl+O** and select a local project. In natural language ask Hermes to find a failing test, change the relevant source and verify it. The tool timeline shows requests, decisions, progress and exit status. A project turn allows up to 16 agent iterations and has a 720-second agent budget. Stop interrupts generation and asks the worker to cancel the active operation. Inspect effects already completed before retrying.
+
+### Permissions
+
+The default is **/mode review**. Pick a mode from Ctrl+K or enter its command. A change to automatic access requires a separate approval. Grants are in memory, bound to a folder identity and held by the originating chat. A worker restart invalidates them. Disconnecting the folder clears the active grant. Returning to review takes effect immediately.
+
+| Mode | Project reads and code analysis | Isolated builds and Bashkit | File edits | MCP, notes and memory |
+| --- | --- | --- | --- | --- |
+| review | Ask | Ask | Ask | Ask |
+| read-only | Automatic | Ask | Blocked | MCP and mutations blocked, recall asks |
+| ask | Automatic | Ask | Ask | Ask |
+| trusted | Automatic | Automatic | Automatic | Ask |
+
+Undo always asks and is blocked in read-only mode. Trusted mode can save real source changes including scripts that you may later run. Only enable it on a narrow, trusted project. Changes to the running harness and its primary Python environments still request review. Permission changes and undo are desktop commands, unavailable as model tools.
+
+### Editing and recovery
+
+Use **/edit** followed by a JSON array of up to 12 complete text files in existing directories. In review mode you see the combined diff before any of them change.
+
+    /edit [{"path":"one.py","content":"n = 1\n"},{"path":"two.py","content":"from one import n\n"}]
+
+[Checkpoints](checkpoints.py) store the original text and final text of each file in local SQLite. Repeated writes in a single turn share one checkpoint. The latest 30 edit turns are retained for each folder across chats and restarts. Checkpoints are plain local data under **%LOCALAPPDATA%\Omnitrix\checkpoints**. Clearing a chat leaves them intact. They can contain secrets.
+
+**/undo** previews a reverse patch for the latest project edit turn. It restores edited files and removes files created by that turn only if their contents still match. It does not change Git history, the staging area, unrelated files, memory, notes or external effects. A later change to a touched file blocks recovery. Back up and reconcile those changes manually before retrying. The worker attempts a compensating rollback on batch failure, records pending work before writing, and refuses further edits on an interrupted checkpoint until recovery. Files are replaced individually. Concurrent editors, process crashes and disk failure can still require manual recovery. Keep a separate backup.
+
+### Real builds
+
+After [guest setup](../../scripts/setup-build.ps1), use **/build** followed by one Bash command. The Linux environment is independent of the Windows model runtime. Examples include `/build python3 -m unittest`, `/build cargo test --offline`, `/build npm test`, `/build pwsh -NoProfile -File tests.ps1` and `/build rg -n TODO`.
+
+The [launcher](build.py) uses a fixed WSL2 distribution and unprivileged account. Bubblewrap creates fresh namespaces with read-only guest tool directories, private temporary filesystems and no Windows project mount. The [guest bootstrap](build_guest.py) restricts sockets to local Unix sockets and limits process count, file size, CPU and virtual address space. It materializes only the same bounded text snapshot as /run. Input travels over stdin. The shell gets no host environment. Commands run with pipefail. The guest deadline is 120 seconds, /work is limited to 2 GiB and captured output to 512 KiB. The timeline shows a rolling preview. Only the clipped result is returned. Guest files disappear after execution.
+
+This is an offline Linux toolchain. It cannot test Windows GUI binaries or download missing crates and npm packages. Projects that need dependencies omitted by the snapshot can fail. Build scripts, test code and dependencies must still be trusted. Do not rely on this setup to contain hostile native code. No fallback to host execution is provided.
+
+### Navigation and context
+
+- **/search text** performs literal case-insensitive search. **/symbols name** and **/symbols** use Tree-sitter to locate definitions. Try `/symbols in:src *` or **/search in:src parse** to narrow a large project to one subtree. These scans use the same snapshot bounds and display up to 120 results.
+- **/lines file#10-50** reads a numbered range of up to 200 lines. **/check file** reports syntax issues for Rust, Python, JavaScript, TypeScript, TSX and JSON. Python also gets isolated Ruff diagnostics on stdin. Use the build command for compiler and type errors.
+- The desktop sends up to 12 completed exchanges within a 32,000-byte history budget. It preserves both ends of oversized messages, marks omissions, skips permission commands and excludes activity records. Review a handover with Ctrl+H for longer work. Model context does not confer permission to run tools.
 
 ## Project tools
 
 Ctrl+O creates a separate chat for a local folder. The desktop saves its path with the transcript and sends it on each turn. Ctrl+K → Disconnect project folder removes access for subsequent turns. Previous messages and quoted content remain in history. The worker checks the exact exposed tool set before inference. The model cannot pass an alternative root to a tool.
 
 - **/ls [folder]** and **/read path** accept relative paths. The policy rejects dot-prefixed components, traversal, common credential and build paths, device names, reparse points, alternate streams and hard-linked files. Text must be UTF-8, at most 128 KiB. Results are capped at 24,000 characters. Use local folders on a trusted drive. Filename rules cannot identify every secret, and ignored or untracked files can be included.
-- **/write path** followed by a newline and complete text previews the change locally before requesting approval. The worker reads the original to prepare the preview. Only the user sees the patch at this step. It rechecks the selected folder and existing file contents on approval. It writes up to 24,000 UTF-8 bytes into an existing directory. Create refuses overwrite. Replace uses a temporary file in the same directory. Avoid concurrent edits. The check and replacement are separate operations.
+- **/write path** followed by a newline and complete text previews the change locally when review is required. The worker reads the original to prepare the preview. Only the user sees the patch at this step. It rechecks the selected folder and existing file contents on approval. It writes up to 24,000 UTF-8 bytes into an existing directory. Create refuses overwrite. Replace uses a temporary file in the same directory. Avoid concurrent edits. The check and replacement are separate operations.
 - **/run command** starts Bashkit in a short-lived process with a virtual /work filesystem. Each call can inspect all eligible text in a snapshot of up to 1,000 files and 8 MiB. Snapshots stop after 3,000 entries or skip deep directories. A partial snapshot may omit relevant files. No host filesystem mount, native shell, compiler, network access or write-back. The interpreter gets five seconds. Windows job limits restrict terminal and diff workers to one process and 512 MiB each. These controls provide an application sandbox for trusted projects. They do not isolate hostile repositories like a VM.
 - **/diff [file]** shows working text against the index. Supply an explicit untracked path to see a new file. **/diff --cached [file]** shows staged changes against HEAD. Dulwich reads a local .git directory without invoking Git hooks or filters. Binary data, excluded paths, mode-only changes, CRLF-only changes, submodules, linked worktrees and alternate stores are outside this preview. Use Git itself before committing.
 - **/mcp** lists the bundled read-only workspace server. Try `/mcp workspace read_file {"path":"README.md"}` or `/mcp workspace changes {"staged":true}`. Discovery and invocation each launch a fresh stdio session. No remote transports, persistent connections or authentication flows are configured.
@@ -30,7 +71,9 @@ Use **/mcp reference** to inspect tools, then **/mcp reference tool_name {}** wi
 
 Run the offline tests after setup from this directory.
 
-    ../../target/workspace-env/Scripts/python.exe -m unittest -v test_worker test_project
+    ../../target/workspace-env/Scripts/python.exe -m unittest -v test_worker test_project test_coding
+
+Set `$env:OMNI_TEST_BUILD="1"` before running the tests to include the real WSL2 toolchain fixture. CI skips that fixture.
 
 ## Optional Hermes ACP probe
 

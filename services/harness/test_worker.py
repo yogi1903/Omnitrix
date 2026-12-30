@@ -28,7 +28,7 @@ class ApprovalTests(unittest.TestCase):
         self.assertEqual(self.turn.tool("remember", {"text": "one"}), {"result": "ok"})
         self.assertIn("error", self.turn.tool("remember", {"text": "two"}))
         self.assertEqual(len(set(tickets)), 2)
-        perform.assert_called_once_with("remember", "one")
+        perform.assert_called_once_with("remember", "one", "")
 
     @patch("worker.perform")
     def test_denial_stop_invalid_and_unknown_tools_have_no_effect(self, perform):

@@ -23,7 +23,7 @@ def limit_worker(kind):
         limits["LimitFlags"] |= (
             win32job.JOB_OBJECT_LIMIT_ACTIVE_PROCESS | win32job.JOB_OBJECT_LIMIT_PROCESS_MEMORY
         )
-        limits["ActiveProcessLimit"] = 1
+        limits["ActiveProcessLimit"] = 2 if kind == "diagnostics" else 1
         info["ProcessMemoryLimit"] = 512 * 1024 * 1024
     win32job.SetInformationJobObject(job, win32job.JobObjectExtendedLimitInformation, info)
     win32job.AssignProcessToJobObject(job, win32api.GetCurrentProcess())
@@ -181,6 +181,10 @@ async def mcp(payload, root):
 def run(payload):
     root = files.reviewed_root(payload)
     kind = payload["name"]
+    if kind in ("search", "symbols", "diagnostics", "slice"):
+        import intelligence
+
+        return intelligence.query(root, kind, payload["value"])
     if kind == "terminal":
         return terminal(root, payload["value"])
     if kind == "git_diff":

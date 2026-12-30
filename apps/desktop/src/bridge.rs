@@ -26,6 +26,7 @@ pub struct Run {
     pub id: u64,
     pub chat: usize,
     pub stream: String,
+    pub output: String,
     pub status: String,
     pub approval: Option<Event>,
 }
@@ -125,17 +126,12 @@ impl Desktop {
         let workspace = chat.session.workspace.clone();
         let history: Vec<_> = chat
             .session
-            .context()
-            .iter()
-            .map(|m| {
-                let role = if m.speaker == omni_session::Speaker::You {
-                    "user"
-                } else {
-                    "assistant"
-                };
-                json!({"role":role,"content":m.text})
-            })
+            .prompt_history()
+            .into_iter()
+            .map(|(role, text)| json!({"role":role,"content":text}))
             .collect();
+        let mode = chat.mode.clone();
+        let grant = chat.grant.clone();
         let n = chat.session.messages().len();
         if n == 0 {
             chat.title = prompt
@@ -155,12 +151,13 @@ impl Desktop {
             id,
             chat: self.active,
             stream: String::new(),
+            output: String::new(),
             status: "Starting…".into(),
             approval: None,
         });
         self.refresh_reply();
         self.post(
-            json!({"kind":"turn","run":id,"prompt":prompt,"history":history,"workspace":workspace}),
+            json!({"kind":"turn","run":id,"prompt":prompt,"history":history,"workspace":workspace,"mode":mode,"grant":grant}),
         );
         true
     }
@@ -182,7 +179,9 @@ impl Desktop {
     fn refresh_reply(&mut self) {
         let Some(run) = &self.run else { return };
         let chat = &mut self.chats[run.chat];
-        let text = if run.stream.is_empty() {
+        let text = if !run.output.is_empty() {
+            &run.output
+        } else if run.stream.is_empty() {
             &run.status
         } else {
             &run.stream
@@ -217,6 +216,23 @@ impl Desktop {
             return;
         };
         match event.kind.as_str() {
+            "profile" => {
+                let chat = &mut self.chats[run.chat];
+                chat.mode = event.name;
+                chat.grant = event.ticket;
+                run.approval = None;
+            }
+            "trace" => {
+                self.chats[run.chat].session.record(format!(
+                    "{}  ·  {}",
+                    event.name.replace('_', " "),
+                    event.text
+                ));
+                run.output.clear();
+            }
+            "output" => {
+                run.output = event.text;
+            }
             "status" => {
                 run.approval = None;
                 run.status = event.text;

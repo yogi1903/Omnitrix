@@ -32,6 +32,26 @@ These projects are installed separately. No source from the Python packages is v
 | [Strands Harness 0.8.0 and Strands Agents 1.71.0](https://github.com/strands-agents/harness-sdk) | Optional comparison only | Apache-2.0. Both packages carry the notice “Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.” |
 | [psutil 7.2.2](https://github.com/giampaolo/psutil) by Giampaolo Rodola and contributors | Worker memory samples in the optional comparison | BSD-3-Clause |
 
+## Coding workspace
+
+The workspace uses installed dependencies through their public APIs or executable interfaces. The [guest setup](scripts/setup-build.ps1) downloads upstream binaries separately from Omnitrix. These are the direct projects and versions tested. Alpine updates can change package revisions. Preserve the original licences, notices and any applicable source obligations when shipping a guest image.
+
+| Component and contributors | Use | Licence |
+| --- | --- | --- |
+| [Alpine Linux 3.23.8](https://alpinelinux.org/) and [BusyBox](https://busybox.net/) | Dedicated WSL2 root filesystem and timeout | Per-package licences, BusyBox GPL-2.0-only |
+| [Bubblewrap 0.12.0](https://github.com/containers/bubblewrap) and [libseccomp 2.6.2](https://github.com/seccomp/libseccomp) | Linux namespaces, mounts, syscall filtering | LGPL-2.1-or-later |
+| [GNU Bash 5.3](https://www.gnu.org/software/bash/) and [Alpine build-base](https://pkgs.alpinelinux.org/package/v3.23/main/x86_64/build-base) | Guest shell and native toolchain | Bash GPL-3.0-or-later, build-base metapackage MIT, component licences apply |
+| [Rust](https://github.com/rust-lang/rust) and [Cargo](https://github.com/rust-lang/cargo) 1.91.1 | Guest build and test | Apache-2.0 OR MIT, Cargo also includes Unlicense material |
+| [Python 3.12](https://www.python.org/) and [SQLite](https://sqlite.org/) | Guest interpreter and Windows checkpoint storage | PSF-2.0 and public domain respectively |
+| [Node.js 24](https://github.com/nodejs/node) and [npm 11](https://github.com/npm/cli) | JavaScript tests | MIT and Artistic-2.0 respectively, with bundled dependency notices |
+| [PowerShell 7.7.1](https://github.com/PowerShell/PowerShell/releases/tag/v7.7.1) by Microsoft and contributors | Linux PowerShell in the guest | MIT, see upstream third-party notices |
+| [ripgrep 15.1.0](https://github.com/BurntSushi/ripgrep) by Andrew Gallant and contributors | Guest code search via rg | MIT OR Unlicense |
+| [py-tree-sitter 0.27.0](https://github.com/tree-sitter/py-tree-sitter) by Max Brunsfeld, GitHub and contributors | Syntax trees, definition locations, parse diagnostics | MIT |
+| Tree-sitter community grammars for [Rust](https://github.com/tree-sitter/tree-sitter-rust), [Python](https://github.com/tree-sitter/tree-sitter-python), [JavaScript](https://github.com/tree-sitter/tree-sitter-javascript), [TypeScript and TSX](https://github.com/tree-sitter/tree-sitter-typescript), [JSON](https://github.com/tree-sitter/tree-sitter-json) | [Pinned grammar packages](services/harness/requirements-workspace.txt) | MIT |
+| [Ruff 0.17.8](https://github.com/astral-sh/ruff) by Astral and contributors | Python lint on stdin with isolated configuration | MIT |
+
+Windows and WSL2 are host prerequisites under their respective Microsoft terms. No Linux distribution, toolchain binaries or packages are checked into this repository.
+
 ## Direct Rust dependencies
 
 | Project | Used for | Declared licence |

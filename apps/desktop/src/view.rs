@@ -175,6 +175,43 @@ fn message(
         body = body.child(raw);
     }
 
+    let mut timeline = div()
+        .ml_6()
+        .my_1()
+        .px_3()
+        .py_2()
+        .rounded_md()
+        .bg(rgb(PANEL))
+        .border_1()
+        .border_color(rgb(LINE))
+        .id(("timeline", index))
+        .max_h(px(144.))
+        .overflow_y_scroll();
+    let skip = if streaming {
+        item.activity.len().saturating_sub(4)
+    } else {
+        0
+    };
+    for step in item.activity.iter().skip(skip) {
+        let color = if step.contains("Failed ·") {
+            0xffab99
+        } else if step.contains("Waiting for") {
+            0xe8bf83
+        } else {
+            MINT
+        };
+        timeline = timeline.child(
+            row()
+                .py_1()
+                .gap_2()
+                .child(div().size(px(5.)).rounded_full().bg(rgb(color)))
+                .child(
+                    caption(step.clone())
+                        .font_family("Consolas")
+                        .text_color(rgb(0xb8c6d3)),
+                ),
+        );
+    }
     let copy = item.text.clone();
     let user = item.speaker == Speaker::You;
     let (name, color) = if user {
@@ -215,6 +252,7 @@ fn message(
                         }),
                 ),
         )
+        .when(!item.activity.is_empty(), |el| el.child(timeline))
         .child(body)
 }
 
@@ -422,7 +460,16 @@ impl Desktop {
                         .child(div().mx_1().h_3().w(px(1.)).bg(rgb(LINE)))
                     })
                     .child(div().size(px(6.)).rounded_full().bg(rgb(0xefbd7c)))
-                    .child(caption("Local")),
+                    .child(caption(if chat.session.workspace.is_some() {
+                        match chat.mode.as_str() {
+                            "trusted" => "Auto edits",
+                            "ask" => "Ask to edit",
+                            "read-only" => "Read only",
+                            _ => "Review all",
+                        }
+                    } else {
+                        "Local"
+                    })),
             )
     }
 
@@ -440,7 +487,7 @@ impl Desktop {
             "Start a private conversation"
         };
         let detail = if project {
-            "Review each action. Terminal changes stay in a temporary copy."
+            "Ctrl+K for permissions, edits and undo. Builds use an offline copy."
         } else if shared {
             "Shared demo only. Nobody else receives messages."
         } else {
@@ -455,9 +502,9 @@ impl Desktop {
             .when(!short, |el| el.mt_5());
         for (i, (glyph, color, prompt)) in if project {
             [
-                ("\u{e838}", MINT, "/ls"),
+                ("\u{e838}", MINT, "/symbols"),
                 ("\u{e943}", LILAC, "/diff"),
-                ("\u{e756}", 0x95c8fa, "/run ls -la"),
+                ("\u{e756}", 0x95c8fa, "/build ls -la"),
             ]
         } else {
             [
@@ -526,6 +573,7 @@ impl Desktop {
                 let msg = Message {
                     speaker: items[i].speaker,
                     text: items[i].text.clone(),
+                    activity: items[i].activity.clone(),
                 };
                 message(&msg, i, index, streaming, window, cx).into_any_element()
             },
@@ -666,6 +714,7 @@ impl Desktop {
     }
     pub fn approval_panel(&self, request: &crate::bridge::Event, cx: &Context<Self>) -> Div {
         let ticket = request.ticket.clone();
+        let permission = request.name == "permissions";
         let chat = &self.chats[self.run.as_ref().unwrap().chat];
         div()
             .size_full()
@@ -692,7 +741,11 @@ impl Desktop {
                         div()
                             .text_size(px(19.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(format!("Allow {}?", request.name)),
+                            .child(if permission {
+                                "Change project permissions?".into()
+                            } else {
+                                format!("Allow {}?", request.name.replace('_', " "))
+                            }),
                     )
                     .child(
                         div()
@@ -704,9 +757,11 @@ impl Desktop {
                             .max_h(px(240.))
                             .child(diff_lines(&request.details)),
                     )
-                    .child(caption(
-                        "Only this call will run. The request expires in two minutes.",
-                    ))
+                    .child(caption(if permission {
+                        "Applies to this chat until you change modes, disconnect or restart."
+                    } else {
+                        "Only this call will run. The request expires in two minutes."
+                    }))
                     .child(
                         row()
                             .gap_2()
@@ -732,7 +787,11 @@ impl Desktop {
                                     .rounded_md()
                                     .bg(rgb(MINT))
                                     .text_color(rgb(CANVAS))
-                                    .child("Allow once")
+                                    .child(if permission {
+                                        "Change mode"
+                                    } else {
+                                        "Allow once"
+                                    })
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         if this.pending().is_some_and(|r| r.ticket == ticket) {
                                             this.decide(true, cx)

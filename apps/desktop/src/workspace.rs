@@ -8,6 +8,8 @@ use omni_session::hermes::{NOTICE, SKILLS};
 use omni_session::{Scope, Session, RECALL_PROMPT, SAMPLE, TIME_PROMPT};
 
 pub struct Chat {
+    pub mode: String,
+    pub grant: String,
     pub title: SharedString,
     pub session: Session,
     pub draft: Entity<InputState>,
@@ -23,6 +25,8 @@ impl Chat {
                 .placeholder("Ask Hermes, /remember a fact, or /recall a topic…")
         });
         Self {
+            mode: "review".into(),
+            grant: String::new(),
             title,
             session: Session::new(scope),
             draft,
@@ -214,6 +218,15 @@ impl Desktop {
                 hint: "This chat".into(),
             });
             for (prompt, label) in [
+                ("/mode review", "Permissions · Review every action"),
+                ("/mode read-only", "Permissions · Read only"),
+                ("/mode ask", "Permissions · Ask before edits and builds"),
+                (
+                    "/mode trusted",
+                    "Permissions · Trusted project (auto edits and builds)",
+                ),
+                ("/undo", "Undo last project edit turn"),
+                ("/symbols", "Project symbol outline"),
                 ("/diff", "Git diff · working tree"),
                 ("/diff --cached", "Git diff · staged"),
                 ("/ls", "List workspace files"),
@@ -226,6 +239,12 @@ impl Desktop {
                 });
             }
             for (prefix, label) in [
+                ("/build ", "Build and test · offline Linux"),
+                ("/edit ", "Review multiple file edits"),
+                ("/search ", "Search project text"),
+                ("/symbols ", "Find definitions"),
+                ("/lines ", "Read lines · file#1-80"),
+                ("/check ", "Check syntax and lint"),
                 ("/run ", "Sandbox terminal"),
                 ("/read ", "Read file"),
                 ("/write ", "Review file edit"),
@@ -315,6 +334,8 @@ impl Desktop {
         match command {
             Command::Detach => {
                 self.chats[self.active].session.workspace = None;
+                self.chats[self.active].mode = "review".into();
+                self.chats[self.active].grant.clear();
                 self.save(self.active);
             }
             Command::OpenProject => {

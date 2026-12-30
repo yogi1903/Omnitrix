@@ -5,10 +5,30 @@ import os
 import subprocess
 from pathlib import Path
 
+import checkpoints
 import local_runtime as runtime
 import workspace_files as files
 
+MANUAL = {"undo": ("Restore all files changed in the last project edit turn.", None)}
 TOOLS = {
+    "build": (
+        "Run real offline Linux Bash in a disposable copy. Supports cargo test, python3, npm, pwsh and rg. Changes discarded.",
+        "command",
+    ),
+    "edit_files": (
+        "Submit 1–12 complete file replacements as a JSON string array of objects with path and content. Existing folders only.",
+        "edits",
+    ),
+    "search": (
+        "Find literal text in the project. Returns file and line locations. Prefix with in:src to limit to a subtree.",
+        "query",
+    ),
+    "symbols": (
+        "Find code definitions by name. Use * for the project outline or in:src * for a subtree.",
+        "query",
+    ),
+    "slice": ("Read numbered lines, e.g. src/main.rs#20-45. At most 200 lines.", "range"),
+    "diagnostics": ("Check one source file for syntax errors and Python lint.", "path"),
     "list_files": ("List one project directory. Use . for the root.", "path"),
     "read_file": ("Read one small UTF-8 project file by relative path.", "path"),
     "write_file": ("Create or replace a small UTF-8 project file. Supply all contents.", "path"),
@@ -27,6 +47,12 @@ TOOLS = {
 }
 
 COMMANDS = {
+    "/edit": "edit_files",
+    "/build": "build",
+    "/search": "search",
+    "/symbols": "symbols",
+    "/lines": "slice",
+    "/check": "diagnostics",
     "/ls": "list_files",
     "/read": "read_file",
     "/write": "write_file",
@@ -79,13 +105,22 @@ def mcp_target(value):
 
 def prepare(root_value, name, args):
     root = files.root_dir(root_value)
-    value = args[TOOLS[name][1]]
+    description, field = (TOOLS | MANUAL)[name]
+    value = args.get(field, "")
     spec = {"root": str(root), "identity": files.identity(root), "name": name, "value": value}
-    detail = f"{root}\n{TOOLS[name][0]}\n\n{value}"
-    if name == "write_file":
-        expected, text, patch = files.prepare(root, value, args["content"])
-        spec["edit"] = (expected, text)
-        detail = f"{root}\nReview the entire change to {value}\n\n{patch}"
+    detail = f"{root}\n{description}\n\n{value}"
+    if name in ("write_file", "edit_files", "undo"):
+        if name == "undo":
+            spec["undo"], changes = checkpoints.undo_plan(root)
+        else:
+            try:
+                edits = [args] if name == "write_file" else json.loads(value)
+            except (ValueError, RecursionError) as exc:
+                raise files.Denied('Use /edit [{"path":"file.txt","content":"new text"}]') from exc
+            changes = checkpoints.plan(root, edits)
+        spec["changes"] = changes
+        heading = "Undo last edit turn" if name == "undo" else "Review the entire change"
+        detail = f"{root}\n{heading} · {len(changes)} file(s)\n\n" + checkpoints.preview(changes)
     elif name == "mcp":
         target, launch = mcp_target(value)
         spec.update(target=target, launch=launch)
@@ -99,7 +134,7 @@ def prepare(root_value, name, args):
     return detail, spec
 
 
-def execute(spec, cancelled):
+def execute(spec, cancelled, turn=None, progress=lambda _: None):
     root = files.reviewed_root(spec)
     name, value = spec["name"], spec["value"]
     if cancelled.is_set():
@@ -108,8 +143,12 @@ def execute(spec, cancelled):
         result = files.bounded(files.read(root, value))
     elif name == "list_files":
         result = files.listing(root, value)
-    elif name == "write_file":
-        result = files.apply(root, value, *spec["edit"])
+    elif "changes" in spec:
+        result = checkpoints.apply(root, spec["changes"], turn, cancelled, spec.get("undo", ""))
+    elif name == "build":
+        import build
+
+        result = build.execute(root, value, cancelled, progress)
     else:
         if name == "git_diff" and value == ".":
             spec["value"] = ""

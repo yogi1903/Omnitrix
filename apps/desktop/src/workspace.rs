@@ -5,7 +5,7 @@ use gpui::{
 };
 use gpui_component::input::{InputEvent, InputState};
 use omni_session::hermes::{NOTICE, SKILLS};
-use omni_session::{Scope, Session, PRIVACY, SAMPLE, SHORTCUTS};
+use omni_session::{Scope, Session, RECALL_PROMPT, SAMPLE, TIME_PROMPT};
 
 pub struct Chat {
     pub title: SharedString,
@@ -20,7 +20,7 @@ impl Chat {
         let draft = cx.new(|cx| {
             InputState::new(window, cx)
                 .auto_grow(2, 5)
-                .placeholder("Write a message to the local simulator…")
+                .placeholder("Ask Hermes, /remember a fact, or /recall a topic…")
         });
         Self {
             title,
@@ -30,6 +30,14 @@ impl Chat {
         }
     }
 
+    pub fn refresh_last(&mut self) {
+        let n = self.session.messages().len();
+        self.transcript.splice(n - 1..n, 1);
+        self.transcript.scroll_to(gpui::ListOffset {
+            item_ix: n,
+            offset_in_item: px(0.),
+        });
+    }
     pub fn shared(&self) -> bool {
         self.session.scope() == Scope::Shared
     }
@@ -41,6 +49,9 @@ pub enum Command {
     Switch(usize),
     Example(&'static str),
     Clear,
+    ConfirmClear,
+    Copy,
+    Insert(&'static str),
     Review(ReviewKind),
 }
 
@@ -63,6 +74,12 @@ pub struct Choice {
 }
 
 pub struct Desktop {
+    pub approval_focus: gpui::FocusHandle,
+    pub worker: Option<std::sync::mpsc::Sender<serde_json::Value>>,
+    pub run: Option<crate::bridge::Run>,
+    pub serial: u64,
+    pub store: Option<crate::storage::Store>,
+    pub warning: Option<String>,
     pub chats: Vec<Chat>,
     pub active: usize,
     pub search: Entity<InputState>,
@@ -85,13 +102,36 @@ impl Desktop {
             }
         })
         .detach();
-        let chats = vec![
-            Chat::new("Private notes".into(), Scope::Private, window, cx),
-            Chat::new("Shared project".into(), Scope::Shared, window, cx),
-        ];
+        let mut chats = Vec::new();
+        let mut warning = None;
+        let store = match crate::storage::Store::open().and_then(|store| Ok((store.load()?, store)))
+        {
+            Ok((saved, store)) => {
+                for (title, session) in saved {
+                    let mut chat = Chat::new(title.into(), Scope::Private, window, cx);
+                    chat.transcript.reset(session.messages().len());
+                    chat.session = session;
+                    chats.push(chat);
+                }
+                Some(store)
+            }
+            Err(_) => {
+                warning=Some("Chats locked or unreadable. Close other instances and restart. Sending disabled.".into());
+                None
+            }
+        };
+        if chats.is_empty() {
+            chats.push(Chat::new("Private chat".into(), Scope::Private, window, cx));
+        }
         let this = Self {
+            approval_focus: cx.focus_handle(),
+            worker: None,
+            run: None,
+            serial: 0,
+            store,
+            warning,
+            active: chats.len() - 1,
             chats,
-            active: 0,
             search,
             palette: false,
             skills_only: false,
@@ -113,7 +153,7 @@ impl Desktop {
     }
 
     pub fn show_palette(&mut self, show: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.review.is_some() {
+        if self.review.is_some() || (show && self.run.is_some()) {
             return;
         }
         self.palette = show;
@@ -130,7 +170,7 @@ impl Desktop {
     }
 
     pub fn browse_skills(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.review.is_some() {
+        if self.review.is_some() || self.run.is_some() {
             return;
         }
         self.show_palette(true, window, cx);
@@ -160,26 +200,42 @@ impl Desktop {
                 },
             });
         }
+        for (prefix, label) in [
+            ("/remember ", "Remember a fact in Hindsight"),
+            ("/recall ", "Recall from Hindsight"),
+            ("/note ", "Save a local note"),
+        ] {
+            choices.push(Choice {
+                command: Command::Insert(prefix),
+                title: label.into(),
+                hint: prefix.into(),
+            });
+        }
         for (prompt, label) in [
-            (SAMPLE, "Run sample conversation"),
-            (PRIVACY, PRIVACY),
-            (SHORTCUTS, SHORTCUTS),
+            (SAMPLE, "Ask Hermes what it can do"),
+            (TIME_PROMPT, TIME_PROMPT),
+            (RECALL_PROMPT, RECALL_PROMPT),
         ] {
             choices.push(Choice {
                 command: Command::Example(prompt),
                 title: label.into(),
-                hint: "Sample".into(),
+                hint: "Hermes".into(),
             });
         }
         if !self.chat().session.messages().is_empty() {
+            choices.push(Choice {
+                command: Command::Copy,
+                title: "Copy last reply".into(),
+                hint: "Clipboard".into(),
+            });
             choices.push(Choice {
                 command: Command::Review(ReviewKind::Handover),
                 title: "Review handover in a new chat".into(),
                 hint: "Ctrl+H".into(),
             });
             choices.push(Choice {
-                command: Command::Clear,
-                title: "Clear this conversation".into(),
+                command: Command::ConfirmClear,
+                title: "Clear saved conversation permanently".into(),
                 hint: "Active chat".into(),
             });
         }
@@ -206,7 +262,7 @@ impl Desktop {
     }
 
     pub fn execute(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
-        if self.review.is_some() {
+        if self.review.is_some() || self.run.is_some() {
             return;
         }
         match command {
@@ -235,11 +291,14 @@ impl Desktop {
             Command::New => {
                 self.active = self.chats.len();
                 self.chats.push(Chat::new(
-                    format!("Private chat {}", self.active - 1).into(),
+                    format!("Private chat {}", self.active + 1).into(),
                     Scope::Private,
                     window,
                     cx,
                 ));
+                for i in self.active.saturating_sub(1)..=self.active {
+                    self.save(i);
+                }
                 self.rail_scroll.scroll_to_bottom();
             }
             Command::Switch(index) => {
@@ -249,11 +308,34 @@ impl Desktop {
                 self.active = index;
                 self.rail_scroll.scroll_to_item(index);
             }
-            Command::Example(text) => self.append(text),
+            Command::Example(text) => {
+                self.start(text, cx);
+            }
+            Command::Copy => {
+                if let Some(last) = self.chat().session.messages().last() {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(last.text.to_string()));
+                }
+            }
+            Command::Insert(prefix) => {
+                self.chat().draft.update(cx, |input, cx| {
+                    let text = format!("{prefix}{}", input.value());
+                    input.set_value("", window, cx);
+                    input.insert(text, window, cx);
+                });
+            }
             Command::Clear => {
+                self.show_palette(true, window, cx);
+                self.search.update(cx, |s, cx| {
+                    s.set_value("Clear saved conversation permanently", window, cx)
+                });
+                return;
+            }
+            Command::ConfirmClear => {
                 let chat = &mut self.chats[self.active];
                 chat.session.clear();
                 chat.transcript.reset(0);
+                chat.title = "Private chat".into();
+                self.save(self.active);
             }
         }
         self.show_palette(false, window, cx);
@@ -275,6 +357,9 @@ impl Desktop {
                         window,
                         cx,
                     ));
+                    for i in self.active.saturating_sub(1)..=self.active {
+                        self.save(i);
+                    }
                     self.rail_scroll.scroll_to_bottom();
                 }
                 self.chat().draft.update(cx, |input, cx| {
@@ -290,24 +375,19 @@ impl Desktop {
         self.show_palette(false, window, cx);
     }
 
-    fn append(&mut self, text: &str) {
-        let chat = &mut self.chats[self.active];
-        let old_len = chat.session.messages().len();
-        if chat.session.submit(text) {
-            let new_len = chat.session.messages().len();
-            chat.transcript.splice(old_len..old_len, new_len - old_len);
-            // The appended rows have no measured height until the next layout.
-            chat.transcript.scroll_to(gpui::ListOffset {
-                item_ix: new_len,
-                offset_in_item: px(0.),
-            });
+    pub fn save(&mut self, index: usize) {
+        let chat = &self.chats[index];
+        if let Some(store) = &self.store {
+            self.warning = store
+                .save(index, &chat.title, &chat.session)
+                .err()
+                .map(|_| "Could not save this chat. Check disk space and permissions.".into());
         }
     }
 
     pub fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.chat().draft.read(cx).value();
-        if !text.trim().is_empty() {
-            self.append(&text);
+        if self.start(&text, cx) {
             self.chat()
                 .draft
                 .update(cx, |input, cx| input.set_value("", window, cx));

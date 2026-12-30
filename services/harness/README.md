@@ -1,5 +1,13 @@
 # Omnitrix Harness
 
+## Live single-user worker
+
+The desktop starts [worker.py](worker.py) over private stdin and stdout. The worker uses the pinned upstream Hermes Python agent directly. This gives the single-user client a streaming callback and an explicit registry of four tools. The Rust ACP compatibility probe below remains separately buildable. Neither the worker nor the probe imports GPUI. See [Windows setup](../../README.md) and [credits](../../THIRD_PARTY.md).
+
+One JSON line represents one event. The desktop sends a turn with a monotonically increasing run ID, prompt and recent history. The worker returns status and delta events, then done or error. Each approval event names the operation and supplies a fresh random ticket for the exact arguments held by the worker. A decision must match both the active run and the pending ticket. Denial, timeout and cancellation prevent dispatch. Stop requests do not roll back completed effects. No approval survives a restart.
+
+[local_runtime.py](local_runtime.py) launches a loopback-only llama.cpp process with an ephemeral bearer key. Hindsight starts on the first approved memory action and uses a separate process and database instance. The bank is fixed in the worker. A remote server should own that policy before adding other users. For the local pilot, run the offline approval tests with `python -m unittest -v test_worker` from this directory.
+
 ## Optional Hermes ACP probe
 
 Build and run this standalone Rust workspace from the repository root with a trusted local [Hermes Agent](https://github.com/NousResearch/hermes-agent) installation that includes the ACP extra.

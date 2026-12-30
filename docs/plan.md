@@ -1,6 +1,6 @@
 # Implementation plan · GUI first
 
-Each milestone ends with a demonstrable build. Keep the simulator available for reproducible regression tests. No live credentials are needed until the provider pilot.
+The [single-user MVP](../README.md) has replaced the initial simulator with a local Hermes worker. It uses Unsloth Qwen4 on CUDA, atomic local chat files, four individually approved tools and a private Hindsight bank. Unit tests run without model credentials or GPU hardware. The milestones below retain the original multi-user roadmap.
 
 See the [Windows desktop verification record](windows-check.md) for the first local release, measured results and remaining checks.
 

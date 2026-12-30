@@ -1,6 +1,6 @@
 # Open-source components for Omnitrix
 
-Hindsight OSS is the memory choice. Other components remain candidates. The [HAPI and ACP with DBOS comparison](backend-comparison.md) records the local measurements and trade-offs. The Windows desktop still runs entirely on fixtures.
+The single-user desktop uses the [local Hermes worker](../services/harness/README.md), Unsloth Qwen4 through llama.cpp and Hindsight OSS. Other backend components remain candidates for multi-user deployment. The [HAPI and ACP with DBOS comparison](backend-comparison.md) records the earlier measurements and trade-offs.
 
 ## Shortlist for a two-person pilot
 
@@ -14,7 +14,7 @@ Hindsight OSS is the memory choice. Other components remain candidates. The [HAP
 
 ## Agent integration
 
-The [Hermes Agent pilot](../services/harness/README.md) uses the Rust ACP client for a standalone initialization check. In the desktop, [seven credited skills and adapted excerpt logic](../third_party/hermes/README.md) work offline. The desktop has no Python process. Keep Hermes profiles separate per person and scope before trying live sessions. Leave memory plugins, gateways and schedulers off in this pilot. Route any future shared memory writes through the server's Hindsight policy.
+The standalone ACP probe remains available. The desktop embeds [seven credited skills and adapted excerpt logic](../third_party/hermes/README.md) and starts a separate Python worker for live turns. A private profile isolates the pilot from other Hermes installations. Memory access is explicit and scoped to one bank. Route future shared memory writes through the server's Hindsight policy.
 
 ACP connects an agent to its local client. The Omnitrix harness acts as that client. Keep the outbound harness-to-server protocol separate so a desktop disconnect cannot terminate the agent. Probe the installed adapter for permission, cancellation, resume and usage support. If a required permission check is unavailable, disable that operation.
 

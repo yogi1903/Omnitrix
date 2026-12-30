@@ -23,7 +23,7 @@ jobs:
             $path, $expected = $entry -split '  '
             if ((git hash-object --no-filters -- $path) -ne $expected) { throw "Check attribution for $path" }
           }
-      - run: cargo test --locked -p omni-session
+      - run: cargo test --release --locked --workspace
       - run: cargo build --locked --release -p omni-desktop
   harness:
     runs-on: windows-latest
@@ -36,5 +36,6 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo fmt --check
+      - run: python -m unittest -v test_worker
       - run: cargo test --locked
       - run: cargo build --locked

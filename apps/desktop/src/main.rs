@@ -1,19 +1,28 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bridge;
+mod storage;
 mod view;
 mod workspace;
 
 use gpui::{
-    actions, div, prelude::*, px, rgb, size, App, Application, Bounds, Context, KeyBinding,
-    KeyDownEvent, Window, WindowBounds, WindowOptions,
+    actions, div, prelude::*, px, rgb, size, App, Application, Bounds, Context, Focusable,
+    KeyBinding, KeyDownEvent, Window, WindowBounds, WindowOptions,
 };
 use gpui_component::{input, Root, Theme, ThemeMode};
 use workspace::{Command, Desktop, ReviewKind};
 
-actions!(omnitrix, [NewChat, Commands, Skills, Handover, ApplyDraft]);
+actions!(
+    omnitrix,
+    [NewChat, Commands, Skills, Handover, ApplyDraft, AllowOnce, DenyOnce, Stop]
+);
 
 impl Desktop {
     fn enter(&mut self, action: &input::Enter, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pending().is_some() {
+            cx.stop_propagation();
+            return;
+        }
         if self.palette {
             cx.stop_propagation();
             if let Some(choice) = self.choices(cx).get(self.selected) {
@@ -63,11 +72,17 @@ impl Render for Desktop {
             .capture_action(cx.listener(|this, _: &ApplyDraft, window, cx| {
                 this.finish_review(true, window, cx);
             }))
+            .capture_action(cx.listener(|this, _: &AllowOnce, _, cx| this.decide(true, cx)))
+            .capture_action(cx.listener(|this, _: &DenyOnce, _, cx| this.decide(false, cx)))
+            .capture_action(cx.listener(|this, _: &Stop, _, cx| this.stop(cx)))
             .capture_action(cx.listener(Self::enter))
             .capture_action(cx.listener(|this, _: &input::MoveUp, _, cx| this.navigate(false, cx)))
             .capture_action(cx.listener(|this, _: &input::MoveDown, _, cx| this.navigate(true, cx)))
             .capture_action(cx.listener(|this, _: &input::Escape, window, cx| {
-                if this.review.is_some() {
+                if this.pending().is_some() {
+                    cx.stop_propagation();
+                    this.decide(false, cx);
+                } else if this.review.is_some() {
                     cx.stop_propagation();
                     this.finish_review(false, window, cx);
                 } else if this.palette {
@@ -83,6 +98,15 @@ impl Render for Desktop {
                     }
                 }
             }));
+        if let Some(request) = self.pending() {
+            if !self.approval_focus.is_focused(window) {
+                self.approval_focus.focus(window);
+            }
+            return root.child(self.approval_panel(request, cx));
+        }
+        if self.approval_focus.is_focused(window) {
+            self.chat().draft.focus_handle(cx).focus(window);
+        }
         if let Some(review) = &self.review {
             return root.child(self.review_panel(review, cx));
         }
@@ -116,6 +140,9 @@ fn main() {
         Theme::change(ThemeMode::Dark, None, cx);
         Theme::global_mut(cx).font_family = "Segoe UI".into();
         cx.bind_keys([
+            KeyBinding::new("ctrl-y", AllowOnce, Some("Approval")),
+            KeyBinding::new("escape", DenyOnce, Some("Approval")),
+            KeyBinding::new("ctrl-.", Stop, None),
             KeyBinding::new("ctrl-n", NewChat, None),
             KeyBinding::new("ctrl-k", Commands, None),
             KeyBinding::new("ctrl-j", Skills, None),

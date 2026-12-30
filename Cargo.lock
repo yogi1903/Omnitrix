@@ -3911,14 +3911,21 @@ dependencies = [
 name = "omni-desktop"
 version = "0.1.0"
 dependencies = [
+ "async-channel 2.5.0",
  "gpui",
  "gpui-component",
  "omni-session",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
 name = "omni-session"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "once_cell"

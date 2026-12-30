@@ -1,5 +1,7 @@
 # Omnitrix architecture · proposed v1
 
+The [single-user Windows build](../README.md) runs locally today. It uses a private JSON chat store, a separate Hermes Python worker over process pipes, llama.cpp and an on-demand Hindsight process. The worker owns the single local memory bank and checks one-time decisions. The server, shared workspaces and remote identities below describe the proposed multi-user deployment.
+
 ## Open-source reuse
 
 Evaluate existing free and open-source software first for **every component**, including developer tools and deployment. Prefer a maintained library, executable or service with a narrow integration point. Check its license and redistribution obligations, security history, update path, resource use and offline behaviour. Record the reason for custom infrastructure when an existing option falls short.

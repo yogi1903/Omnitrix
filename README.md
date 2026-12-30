@@ -1,6 +1,6 @@
 # Omnitrix
 
-A native workspace for two people using their own AI subscriptions. Start with the Windows GUI. The terminal and Android apps will speak the same client protocol.
+A native Windows workspace for a single user. The GPUI desktop connects to Hermes Agent, local Unsloth Qwen4 inference and a private Hindsight memory bank. Multi-user deployment remains a design goal.
 
 - [Architecture and boundaries](docs/architecture.md)
 - [Hindsight and the open-source component shortlist](docs/components.md)
@@ -13,29 +13,38 @@ A native workspace for two people using their own AI subscriptions. Start with t
 
 Install stable Rust for MSVC, Visual Studio 2022 C++ Build Tools (x64/x86) and the Windows 11 SDK 10.0.26100.0. GPUI compiles its DirectX shaders with the SDK's `fxc.exe` in release builds. For another SDK location, set `GPUI_FXC_PATH` to the full path to that executable. See [GPUI on Windows](https://gpui.rs/docs/platforms/windows/).
 
-    cargo test --locked -p omni-session
-    cargo run --locked --release -p omni-desktop
+For a new checkout, install Git, PowerShell 7 and [uv](https://docs.astral.sh/uv/). This configuration targets an NVIDIA RTX 5070 Ti with 16 GB VRAM, a compatible CUDA driver and 32 GB system RAM. Reserve at least 45 GB of free space. The two model files total 24.52 GB on disk. CUDA is a proprietary runtime. See [component credits](THIRD_PARTY.md).
 
-The native desktop uses GPUI 0.2.2 and [GPUI Component](https://docs.rs/gpui-component/0.5.1/gpui_component/input/) for editing. Its WebView feature is disabled. The simulator runs in memory. It replies to three example prompts and counts words for other messages. No live model, authentication, actual sharing or backend is connected. Closing the app discards every transcript and draft.
+    pwsh -File scripts/setup-local.ps1
+    .\target\release\omni-desktop.exe
 
-| Shortcut | Action |
+Setup keeps runtimes and weights in **target**. Cargo clean removes those files. Rerun setup after cleaning or moving the checkout. The executable uses the checkout path recorded during compilation. The app starts services on demand and the first memory request downloads embedding and reranking models. The desktop uses GPUI and GPUI Component with WebView disabled.
+
+## Using Omnitrix
+
+Type a message and press Enter. A single local worker streams one reply at a time. The first turn loads the model. The worker releases the model and memory services after five idle minutes. Use **Stop** or **Ctrl+.** to interrupt generation. A previously approved action can finish even after cancellation. During a run the chat remains selected. Select **Copy** beside a message to reuse it.
+
+| Command or key | Action |
 | --- | --- |
-| Ctrl+K | Search chat titles and commands, including samples and clear |
-| Ctrl+J | Browse seven Hermes skills and open one for editing |
-| Ctrl+H | Review a handover after sending a message |
-| Ctrl+Enter / Esc | Apply the review to an unsent draft / discard the review |
-| ↑ / ↓, Enter, Esc | Navigate, choose or dismiss a command |
-| Ctrl+N | Start a private chat |
-| Alt+1 through Alt+9 | Switch to a chat by position |
+| /remember I prefer metric units | Review and approve a private Hindsight write |
+| /recall measurement preferences | Review a memory search and see matching facts in chat |
+| /note Follow up on the proposal | Append a line to the local notes file after approval |
+| /time | Try a read-only tool approval |
+| Ctrl+Y / Esc | Allow this request once / deny it |
+| Ctrl+K | Find commands, chats, memory actions and credits |
+| Ctrl+J | Browse seven Hermes skills as editable instructions |
+| Ctrl+H | Review a handover into a new chat |
+| Ctrl+Enter / Esc | Apply or discard the review |
+| Ctrl+N / Alt+1–9 | Create or switch chats |
 | Enter / Shift+Enter | Send / insert a line break |
 
-To check isolation, type a draft in Private notes and run the handover example. Switch to Shared project. The composer and history should be empty. Run the same example for the shared response, then switch back and check the draft and private reply. Clear chat removes only the active transcript. Below 900 logical pixels, use Ctrl+K to reach chats when the rail is hidden.
+The same four tools are available to Hermes in natural language. Each request displays its arguments and expires after two minutes. The assistant has no general terminal, arbitrary file editing, web or mail tool. Skills that describe those tools can be used as instructions only.
 
-## Hermes Agent
+## Local data and limits
 
-Choose a skill to review its Markdown instructions. Applying it inserts text at the cursor in the current draft. The simulator cannot access mail, run tools or schedule monitoring. A handover takes the first and most recent exchanges from the current transcript, skips unsent drafts, and opens a new chat with the same scope after review. Excerpts are limited to 4,096 Unicode characters in total. Check for sensitive information yourself. The line filter only recognises common patterns.
+Submitted exchanges and titles are saved as plain JSON under **%LOCALAPPDATA%\Omnitrix\chats**. Drafts stay in memory. Interrupted exchanges are marked on disk and never replayed. Only recent completed context is sent to the local model. The app uses one private Hindsight bank across conversations. There is no automatic capture. Recalled information becomes part of that chat. Clearing a chat removes its local transcript and title, and leaves Hindsight, notes, runtime logs and the Hermes profile intact. Review handovers for sensitive details before copying or sending them.
 
-The [standalone ACP probe](services/harness/README.md) can check a separately installed Hermes Agent. The desktop needs neither Hermes nor Python. Hindsight remains the planned memory service. No background capture is enabled.
+The same app folder holds **notes.txt**, the dedicated Hermes profile and local service logs. Hindsight uses a separate pg0 PostgreSQL instance called **omnitrix**. Do not share this Windows account with another user. Service ports 18471 and 18472 are loopback only. No provider login or cloud fallback is configured. The optional [Rust ACP probe](services/harness/README.md) is independent of the live Python worker.
 
 ## Licence and attribution
 

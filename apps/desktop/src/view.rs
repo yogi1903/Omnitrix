@@ -4,7 +4,7 @@ use gpui::{
     MouseButton, PathBuilder, SharedString, Window,
 };
 use gpui_component::input::Input;
-use omni_session::{Message, Speaker, PRIVACY, SAMPLE, SHORTCUTS};
+use omni_session::{Message, Speaker, RECALL_PROMPT, SAMPLE, TIME_PROMPT};
 
 use crate::workspace::{Command, Desktop, Review, ReviewKind};
 use omni_session::hermes::SKILLS;
@@ -97,12 +97,20 @@ fn mark(side: f32) -> impl IntoElement {
     .flex_shrink_0()
 }
 
-fn message(item: &Message) -> Div {
+fn message(item: &Message, index: usize) -> Div {
+    let copy = item.text.clone();
     let user = item.speaker == Speaker::You;
     let (name, color) = if user {
         ("You", TEXT)
     } else {
-        ("Simulator", MINT)
+        (
+            if item.speaker == Speaker::Hermes {
+                "Hermes"
+            } else {
+                "Status"
+            },
+            MINT,
+        )
     };
     div()
         .w_full()
@@ -118,7 +126,17 @@ fn message(item: &Message) -> Div {
                     |el| el.child(icon("\u{e77b}")),
                     |el| el.child(mark(16.)),
                 )
-                .child(name),
+                .child(name)
+                .child(div().flex_1())
+                .child(
+                    caption("Copy")
+                        .id(("copy", index))
+                        .cursor_pointer()
+                        .hover(|s| s.text_color(rgb(MINT)))
+                        .on_click(move |_, _, cx| {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.to_string()))
+                        }),
+                ),
         )
         .child(
             div()
@@ -246,7 +264,7 @@ impl Desktop {
                     .px_2()
                     .py_4()
                     .child(icon("\u{e7f4}").text_color(rgb(MUTED)))
-                    .child(caption("In memory  ·  Clears on exit")),
+                    .child(caption("Local chats  ·  Saved on this PC")),
             )
     }
 
@@ -285,7 +303,7 @@ impl Desktop {
                     .text_size(px(16.))
                     .child(div().truncate().child(chat.title.clone()))
                     .when(compact, |el| {
-                        el.child(caption("Demo user  /  This PC").font_weight(FontWeight::NORMAL))
+                        el.child(caption("Local user  /  This PC").font_weight(FontWeight::NORMAL))
                     }),
             )
             .child(
@@ -303,11 +321,11 @@ impl Desktop {
                     .flex_shrink_0()
                     .gap_2()
                     .when(!compact, |el| {
-                        el.child(caption("Demo user   /   This PC"))
+                        el.child(caption("Local user   /   This PC"))
                             .child(div().mx_1().h_3().w(px(1.)).bg(rgb(LINE)))
                     })
                     .child(div().size(px(6.)).rounded_full().bg(rgb(0xefbd7c)))
-                    .child(caption("Offline")),
+                    .child(caption("Local")),
             )
     }
 
@@ -324,7 +342,7 @@ impl Desktop {
         let detail = if shared {
             "Shared demo only. Nobody else receives messages."
         } else {
-            "Messages stay on this PC until you close Omnitrix."
+            "Chats stay on this PC. Hindsight memory requires approval."
         };
         let mut examples = div()
             .w_full()
@@ -335,8 +353,8 @@ impl Desktop {
             .when(!short, |el| el.mt_5());
         for (i, (glyph, color, prompt)) in [
             ("\u{e768}", MINT, SAMPLE),
-            ("\u{e72e}", LILAC, PRIVACY),
-            ("\u{e765}", 0x95c8fa, SHORTCUTS),
+            ("\u{e72e}", LILAC, TIME_PROMPT),
+            ("\u{e765}", 0x95c8fa, RECALL_PROMPT),
         ]
         .into_iter()
         .enumerate()
@@ -390,7 +408,7 @@ impl Desktop {
         let desktop = cx.entity();
         let index = self.active;
         let transcript = list(self.chat().transcript.clone(), move |i, _, cx: &mut App| {
-            message(&desktop.read(cx).chats[index].session.messages()[i]).into_any_element()
+            message(&desktop.read(cx).chats[index].session.messages()[i], i).into_any_element()
         })
         .flex_1()
         .min_h_0()
@@ -418,40 +436,54 @@ impl Desktop {
             .when(
                 window.viewport_size().width >= px(580.)
                     || self.chat().session.messages().is_empty(),
-                |el| el.child(caption("Local simulator")),
+                |el| {
+                    el.child(
+                        caption(
+                            self.run
+                                .as_ref()
+                                .map(|r| r.status.as_str())
+                                .unwrap_or("Hermes · Qwen4")
+                                .to_owned(),
+                        )
+                        .truncate(),
+                    )
+                },
             )
             .child(div().flex_1())
-            .when(!self.chat().session.messages().is_empty(), |el| {
-                el.child(
-                    row()
-                        .id("handover")
-                        .gap_2()
-                        .p_2()
-                        .rounded_md()
-                        .cursor_pointer()
-                        .hover(|s| s.bg(rgb(HOVER)))
-                        .child(caption("Handover"))
-                        .child(key("Ctrl+H"))
-                        .on_click(cx.listener(|this, _, w, cx| {
-                            this.execute(Command::Review(ReviewKind::Handover), w, cx)
-                        })),
-                )
-                .child(
-                    row()
-                        .id("clear")
-                        .gap_2()
-                        .cursor_pointer()
-                        .p_2()
-                        .rounded_md()
-                        .hover(|s| s.bg(rgb(HOVER)))
-                        .text_color(rgb(MUTED))
-                        .child(icon("\u{e74d}").text_size(px(13.)))
-                        .child(caption("Clear chat"))
-                        .on_click(
-                            cx.listener(|this, _, w, cx| this.execute(Command::Clear, w, cx)),
-                        ),
-                )
-            })
+            .when(
+                self.run.is_none() && !self.chat().session.messages().is_empty(),
+                |el| {
+                    el.child(
+                        row()
+                            .id("handover")
+                            .gap_2()
+                            .p_2()
+                            .rounded_md()
+                            .cursor_pointer()
+                            .hover(|s| s.bg(rgb(HOVER)))
+                            .child(caption("Handover"))
+                            .child(key("Ctrl+H"))
+                            .on_click(cx.listener(|this, _, w, cx| {
+                                this.execute(Command::Review(ReviewKind::Handover), w, cx)
+                            })),
+                    )
+                    .child(
+                        row()
+                            .id("clear")
+                            .gap_2()
+                            .cursor_pointer()
+                            .p_2()
+                            .rounded_md()
+                            .hover(|s| s.bg(rgb(HOVER)))
+                            .text_color(rgb(MUTED))
+                            .child(icon("\u{e74d}").text_size(px(13.)))
+                            .child(caption("Clear chat"))
+                            .on_click(
+                                cx.listener(|this, _, w, cx| this.execute(Command::Clear, w, cx)),
+                            ),
+                    )
+                },
+            )
             .child(
                 row()
                     .id("send")
@@ -464,15 +496,24 @@ impl Desktop {
                     .font_weight(FontWeight::SEMIBOLD)
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(0xa4f5da)))
-                    .child("Send")
+                    .child(if self.run.is_some() { "Stop" } else { "Send" })
                     .child(icon("\u{e74a}").text_size(px(12.)))
-                    .on_click(cx.listener(|this, _, w, cx| this.send(w, cx))),
+                    .on_click(cx.listener(|this, _, w, cx| {
+                        if this.run.is_some() {
+                            this.stop(cx)
+                        } else {
+                            this.send(w, cx)
+                        }
+                    })),
             );
         div()
             .w_full()
             .max_w(px(WIDTH))
             .flex_shrink_0()
             .pb_4()
+            .when_some(self.warning.clone(), |el, msg| {
+                el.child(caption(msg).text_color(rgb(0xffb68b)))
+            })
             .child(
                 div()
                     .bg(rgb(PANEL))
@@ -497,6 +538,88 @@ impl Desktop {
                     .child(caption("Send"))
                     .child(key("Shift+Enter").ml_2())
                     .child(caption("New line")),
+            )
+    }
+
+    pub fn pending(&self) -> Option<&crate::bridge::Event> {
+        self.run.as_ref()?.approval.as_ref()
+    }
+    pub fn approval_panel(&self, request: &crate::bridge::Event, cx: &Context<Self>) -> Div {
+        let ticket = request.ticket.clone();
+        let chat = &self.chats[self.run.as_ref().unwrap().chat];
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .p_5()
+            .key_context("Approval")
+            .track_focus(&self.approval_focus)
+            .child(
+                div()
+                    .w_full()
+                    .max_w(px(610.))
+                    .bg(rgb(PANEL))
+                    .border_1()
+                    .border_color(rgb(LINE))
+                    .rounded_xl()
+                    .p_5()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(caption(format!("TOOL REQUEST   /   {}", chat.title)).truncate())
+                    .child(
+                        div()
+                            .text_size(px(19.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(format!("Allow {}?", request.name)),
+                    )
+                    .child(
+                        div()
+                            .id("arguments")
+                            .max_h(px(138.))
+                            .overflow_y_scroll()
+                            .p_3()
+                            .rounded_md()
+                            .bg(rgb(CANVAS))
+                            .child(request.details.clone()),
+                    )
+                    .child(caption(
+                        "Only this call will run. The request expires in two minutes.",
+                    ))
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(
+                                row()
+                                    .id("deny")
+                                    .cursor_pointer()
+                                    .p_2()
+                                    .rounded_md()
+                                    .bg(rgb(HOVER))
+                                    .gap_2()
+                                    .child("Deny")
+                                    .child(key("Esc"))
+                                    .on_click(cx.listener(|this, _, _, cx| this.decide(false, cx))),
+                            )
+                            .child(div().flex_1())
+                            .child(key("Ctrl+Y"))
+                            .child(
+                                row()
+                                    .id("allow")
+                                    .cursor_pointer()
+                                    .p_2()
+                                    .rounded_md()
+                                    .bg(rgb(MINT))
+                                    .text_color(rgb(CANVAS))
+                                    .child("Allow once")
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if this.pending().is_some_and(|r| r.ticket == ticket) {
+                                            this.decide(true, cx)
+                                        }
+                                    })),
+                            ),
+                    ),
             )
     }
 
@@ -620,8 +743,9 @@ impl Desktop {
             let symbol = match command {
                 Command::Switch(index) => scope_icon(self.chats[index].shared()),
                 Command::New => icon("\u{e710}"),
+                Command::Copy | Command::Insert(_) => icon("\u{e8c8}"),
                 Command::Example(_) => icon("\u{e768}"),
-                Command::Clear => icon("\u{e74d}"),
+                Command::Clear | Command::ConfirmClear => icon("\u{e74d}"),
                 Command::Review(ReviewKind::Handover) => icon("\u{e8de}"),
                 Command::Review(_) => icon("\u{e8f1}"),
             };

@@ -124,14 +124,11 @@ impl Session {
     /// scanning its contents. Only submitted messages are part of a session.
     pub fn handover(&self) -> Option<String> {
         let (exchanges, pending) = self.messages().as_chunks::<2>();
-        debug_assert!(
-            pending.is_empty(),
-            "the simulator always replies synchronously"
-        );
+        debug_assert!(pending.is_empty(), "each prompt reserves a reply");
         let mut turns = exchanges.iter();
         let pair = |turn: &[crate::Message; 2]| {
             format!(
-                "\n\nYou — {}\nSimulator — {}",
+                "\n\nYou — {}\nHermes — {}",
                 excerpt(&turn[0].text),
                 excerpt(&turn[1].text)
             )
@@ -227,7 +224,7 @@ mod tests {
             assert!(text.contains("turn-00"));
             assert!(text.contains(&format!("turn-{n:02}")));
             let pairs = text.matches("You — ").count();
-            assert_eq!(pairs, text.matches("Simulator — ").count());
+            assert_eq!(pairs, text.matches("Hermes — ").count());
             if pairs < n + 1 {
                 assert!(text.contains(&format!("[{} earlier exchanges omitted]", n + 1 - pairs)));
             }

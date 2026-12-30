@@ -8,3 +8,7 @@ license = "0BSD"
 gpui = "=0.2.2"
 gpui-component = { version = "=0.5.1", default-features = false }
 omni-session = { path = "../../crates/session" }
+async-channel = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"

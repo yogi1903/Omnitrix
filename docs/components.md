@@ -1,6 +1,6 @@
 # Open-source components for Omnitrix
 
-Hindsight OSS is the memory choice. Everything else below is a candidate for a prototype. The Windows desktop still runs entirely on fixtures. No backend software is installed by this document.
+Hindsight OSS is the memory choice. Other components remain candidates. The [HAPI and ACP with DBOS comparison](backend-comparison.md) records the local measurements and trade-offs. The Windows desktop still runs entirely on fixtures.
 
 ## Shortlist for a two-person pilot
 

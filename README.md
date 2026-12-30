@@ -3,6 +3,7 @@
 A native workspace for two people using their own AI subscriptions. Start with the Windows GUI. The terminal and Android apps will speak the same client protocol.
 
 - [Architecture and boundaries](docs/architecture.md)
+- [Hindsight and the open-source component shortlist](docs/components.md)
 - [GUI-first implementation plan](docs/plan.md)
 - [Harness contract](services/harness/README.md)
 - [Server and orchestrator contract](services/server/README.md)

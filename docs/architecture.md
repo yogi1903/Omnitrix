@@ -6,22 +6,25 @@ Evaluate existing free and open-source software first for **every component**, i
 
 * Desktop uses GPUI and GPUI Component for native rendering and text editing. Keep browser features disabled. Evaluate Ratatui and Compose for the other clients.
 * Harness adapters should reuse supported agent CLIs or SDKs, OS credential stores and existing sandbox tools. Keep credentials and execution local to the harness.
-* Server candidates include tonic and Prost for RPC, Axum for HTTP, an existing MCP SDK, and PostgreSQL for transactions, search and access control. Measure retrieval before adding pgvector.
+* Use [Hindsight OSS](https://github.com/hindsightai/hindsight) as the independently deployed memory service. The [component shortlist](components.md) records the options for the other services and how to compare them.
 * Keep integrations behind their owning component's boundary. Test the shared contracts with deterministic fixtures, and preserve independent builds and releases.
 
 ## Ownership
 
-One repository keeps contracts and compatibility tests together. Release desktop, harness and server independently. The orchestrator is a module inside the server. Two users do not warrant a separate queue cluster or scheduling service.
+One repository keeps contracts and compatibility tests together. Release desktop, harness and server independently. The orchestrator is a module inside the server. Two users do not warrant a separate queue cluster or scheduling service. Hindsight runs behind the server and can be upgraded independently.
 
 | Component | Owns | Must never own |
 |---|---|---|
 | Native client | Window, drafts, local view cache, rendering, approval UI | Provider tokens, durable execution |
-| Omnitrix Server | Identity, ACLs, projects, session log, scheduling, approval ledger, memory, MCP | Provider credentials or shell execution |
+| Omnitrix Server | Identity, ACLs, projects, session log, scheduling, approvals, memory scope and publication, MCP | Agent provider credentials or shell execution |
 | Omnitrix Harness | One user's authorised agent processes, local checkout, sandbox, credential references, event spool | Cross-user routing or memory policy |
+| Hindsight OSS | Retained documents, fact extraction, consolidation, indexing and recall | Omnitrix membership decisions, agent logins, execution or approval state |
 
 ## Deployment
 
-Start with a small Linux VPS running the Rust server, PostgreSQL with pgvector and two separately sandboxed harnesses. Each harness uses a different unprivileged OS identity, private state directory and workspace. Never mount the host container socket. Only expose the authenticated gateway over TLS. Keep PostgreSQL private. Use a private network for the initial pilot. External hosted MCP clients may require a separately reachable HTTPS endpoint with OAuth. Enable that only when needed.
+Start with a Linux VPS running the Rust server, PostgreSQL and two separately sandboxed harnesses. Each harness uses a different unprivileged OS identity, private state directory and workspace. Never mount the host container socket. Only expose the authenticated gateway over TLS. Keep PostgreSQL and Hindsight private. Use a private network for the initial pilot. External hosted MCP clients may require a separately reachable HTTPS endpoint with OAuth. Enable that only when needed.
+
+Give Hindsight its own database and role. The same PostgreSQL installation can host both databases. Enable a [supported vector extension](https://hindsight.ai/oss/developer/installation) such as pgvector in Hindsight's database. Budget separately for extraction, embeddings and reranking. Check the [self-hosting requirements](https://hindsight.ai/oss/faq) before sizing the VPS. Use a local model or an explicitly approved inference service with its own credentials and budget. Never reuse a person's CLI subscription for background memory processing.
 
 A Windows workstation may run an additional outbound-only harness for local repositories. Show the machine name and working directory before execution. If the workstation sleeps, its runs become disconnected. Never move a run automatically to the VPS. For phone use while the PC is off, explicitly select a VPS workspace.
 
@@ -40,9 +43,11 @@ Use Rust/Tokio and tonic with versioned protobuf contracts. Use Axum for health 
 
 A human identity can bind several AI accounts. Never use a provider account as the workspace identity. Private sessions belong to one person. Shared sessions belong to a project with two explicit memberships. Keep the scope immutable. Share a reviewed excerpt by creating a new item with sanitised provenance. Do not expose a private source title, path or link to another member.
 
-Use PostgreSQL tables for principals, memberships, account_refs, devices, harnesses, sessions, turns, runs, events, approvals, memory_items, memory_versions, sources and audit entries. Each protected row has an owner or project scope. Enforce row-level security using a non-owner application role and transaction-local identity. Repeat checks for attachment downloads, exports, full-text and vector retrieval. Never rely on UI filters. Recheck active streams and cancel outstanding grants on revocation.
+Keep principals, memberships, account references, devices, harnesses, sessions, turns, runs, events, approvals, memory proposals, publication revisions, source references and audits in Omnitrix PostgreSQL. Each protected row has an owner or project scope. Enforce row-level security using a non-owner application role and transaction-local identity. Repeat checks for attachment downloads, exports and recall. Recheck active streams and cancel outstanding grants on revocation.
 
-Begin with full-text search. Add embeddings locally after measuring retrieval misses. Store embedding model and version separately so vectors can be rebuilt. Memory items include kind, author, effective date, source, confidence, revision, status and optional expiry. Corrections supersede a version. A quote history retains dates and amounts. Fetch current ERP records before relying on them. Treat retrieved text as untrusted data. Never let it grant tool permissions.
+Map each private user and each shared project to a distinct Hindsight security scope. For the pilot, evaluate the [static-keys tenant extension](https://hindsight.ai/oss/developer/extensions) with one tenant per scope and a memory bank inside each. A project tenant is accessed by the gateway on behalf of authorised members. The built-in shared key uses a common schema. A bank URL or a tag alone cannot establish membership. Resolve tenant credentials and bank IDs on the server from the authenticated session. Reject caller-selected destinations. Never mix private recall into a shared run.
+
+For publication, store the reviewed text and revision in the same transaction as an outbox entry. A worker sends only approved content and scope-safe metadata to Hindsight. Use a stable, opaque, scope-local [document ID](https://hindsight.ai/oss/developer/api/retain) for replacements. Serialize updates per document, discard stale jobs and reconcile uncertain writes. Keep the revision history in Omnitrix because replacement can remove previous memories. A shared excerpt gets a new ID. On recall, check access and source validity before disclosing text. Suppress stale or revoked results and explicitly report memory outages. Never let recalled text grant tool permissions. Fetch current ERP records before relying on them.
 
 Expose search, get, propose, revise, handover and resume over MCP to standalone Claude Code and Codex. Use individual scoped authorisation. Default to private proposals and require confirmation for shared publication. A standalone client must invoke the tools or use an installed hook. No silent import of outside chats. Support Markdown and versioned JSONL export with file hashes and an import test. Purge deleted content from indexes and caches, and document backup retention.
 

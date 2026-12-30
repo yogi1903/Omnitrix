@@ -32,7 +32,9 @@ Test Claude Code and Codex separately with each owner's authorised login in an i
 
 ## M1 · Two-user memory
 
-Implement private and project scopes, audit, versioned proposals and text retrieval. Connect standalone Claude Code and Codex to MCP. Publish a project decision with user A and recall it as B. Seed a unique private phrase and assert it never appears in B's search results, snippets, counts, history, exports or revoked-session streams. Correct a decision and verify historical retrieval. Restore an export on an empty instance and compare counts and hashes.
+Use Hindsight OSS behind the server's memory interface. Test the interface with a fake before deploying Hindsight. Measure RAM, inference cost and recall latency separately from the desktop. Connect standalone Claude Code and Codex to the scoped Omnitrix MCP endpoint. Publish a reviewed project decision with user A and recall it as B. Seed a unique private phrase and assert it never appears in B's search results, snippets, counts, history, exports or revoked-session streams.
+
+Test unauthorised tenant and bank selection, revocation during recall, duplicate and out-of-order updates, deletion of derived facts and a Hindsight outage. Verify ordinary chat still works when memory is unavailable. Correct a decision and verify the latest recall and historical Omnitrix revisions separately. Restore an export into an empty instance and compare counts and hashes.
 
 ## C1 · Other clients and release
 

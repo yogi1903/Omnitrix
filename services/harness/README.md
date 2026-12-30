@@ -8,6 +8,18 @@ One JSON line represents one event. The desktop sends a turn with a monotonicall
 
 [local_runtime.py](local_runtime.py) launches a loopback-only llama.cpp process with an ephemeral bearer key. Hindsight starts on the first approved memory action and uses a separate process and database instance. The worker selects the private bank for ordinary chats and a separate bank per project, derived from the normalized absolute path and directory identity. Moving or replacing a folder creates a different scope. Existing personal memories stay in the original bank. A remote server should own that policy before adding other users. Use /ask to approve retrieval before the question goes to Hermes. The source list shows the retrieval set, which may include irrelevant facts. /memories accepts a text filter or --retired and returns up to 12 facts. Use /correct, /forget and /restore with a fact UUID. Retirement changes its state to invalidated and retains history. These maintenance commands are unavailable to the model.
 
+## Personal assistant
+
+See [personal workflows](../../docs/personal-assistant.md). In private chats the worker registers the organizer and integrations alongside the base tools. Personal commands use the approval gate even after changing project permissions. A private chat uses no project root. Skill management and permission changes remain user commands. The worker checks the exact set of tools before every conversation, including the empty set for scheduled prompts.
+
+The desktop sends a **watch** command when connecting. If an assistant database exists, the worker starts at desktop launch. Otherwise it starts on the first request. A timer thread sends **dashboard** snapshots on change. It wakes for due work, after turns, or at most every 30 seconds with schedules active. There is no polling when the schedule is empty. SQLite claims due occurrences and advances their schedules in the same transaction. Prompt jobs use the same serialized model queue as chat turns. Interruptions are recorded on restart without rerunning an uncertain prompt.
+
+Integration calls run through the separate workspace Python environment over private pipes and a Windows job. Browser and parser dependencies are loaded on demand. Run the Python tests from this folder after setup. Set both environment flags to include guest builds and a real browser using synthetic HTML.
+
+    $env:OMNI_TEST_BUILD = "1"
+    $env:OMNI_TEST_BROWSER = "1"
+    ../../target/workspace-env/Scripts/python.exe -m unittest test_worker test_project test_coding test_assistant
+
 ## Coding turns
 
 Use **Ctrl+O** and select a local project. In natural language ask Hermes to find a failing test, change the relevant source and verify it. The tool timeline shows requests, decisions, progress and exit status. A project turn allows up to 16 agent iterations and has a 720-second agent budget. Stop interrupts generation and asks the worker to cancel the active operation. Inspect effects already completed before retrying.
@@ -71,7 +83,7 @@ Use **/mcp reference** to inspect tools, then **/mcp reference tool_name {}** wi
 
 Run the offline tests after setup from this directory.
 
-    ../../target/workspace-env/Scripts/python.exe -m unittest -v test_worker test_project test_coding
+    ../../target/workspace-env/Scripts/python.exe -m unittest -v test_worker test_project test_coding test_assistant
 
 Set `$env:OMNI_TEST_BUILD="1"` before running the tests to include the real WSL2 toolchain fixture. CI skips that fixture.
 

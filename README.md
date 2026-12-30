@@ -21,6 +21,22 @@ For a new checkout, install Git, PowerShell 7 and [uv](https://docs.astral.sh/uv
 
 Setup keeps runtimes and weights in **target**. Cargo clean removes those files. Rerun setup after cleaning or moving the checkout. The executable uses the checkout path recorded during compilation. The app starts services on demand and the first memory request downloads embedding and reranking models. The desktop uses GPUI and GPUI Component with WebView disabled.
 
+## Personal assistant
+
+Press **Ctrl+I** to open your private dashboard. It shows unread reminders, upcoming schedules, open tasks and saved skills. Press Esc to return. Use **Ctrl+K** to find commands and **Ctrl+J** for Hermes and personal skills. Personal actions use a private chat without a project. A project cannot grant automatic access to these tools.
+
+Try these examples one at a time. The desktop shows the request for review before it runs.
+
+    /todo Review the release notes
+    /remind in 20m | Check the build
+    /schedule weekdays 09:00 | Give me a different five-minute writing exercise
+    /skill-save short-brief | Summarize {{input}} in three bullet points
+    /use short-brief Your text here
+    /agenda 7
+    /browse https://example.com/
+
+Keep Omnitrix open for on-time reminders. A missed schedule runs once when you return. Scheduled Hermes prompts have no tools, previous chat context or memory access. Website workflows use a separate headless browser. All desktop screens are native. Calendar files and unsent email drafts stay local. See the [assistant guide](docs/personal-assistant.md) for browser steps, schedules, privacy and file locations.
+
 ## Coding with Hermes
 
 For offline builds, install WSL2 on Windows x64 and run the following once after local setup. It imports a dedicated **Omnitrix-Build** Alpine guest into **%LOCALAPPDATA%\OmnitrixBuild**, installs the build tools, disables drive automount and Windows interop for this guest, then restarts only this guest. If this is your first WSL distribution it may become your default. Repeat setup only when no build is running.
@@ -61,13 +77,13 @@ Type a message and press Enter. A single local worker streams one reply at a tim
 | /time | Try a read-only tool approval |
 | Ctrl+Y / Esc | Allow this request once / deny it |
 | Ctrl+K | Find commands, chats, memory actions and credits |
-| Ctrl+J | Browse seven Hermes skills as editable instructions |
+| Ctrl+J | Browse seven bundled Hermes skills and your saved prompts |
 | Ctrl+H | Review a handover into a new chat |
 | Ctrl+Enter / Esc | Apply or discard the review |
 | Ctrl+N / Alt+1–9 | Create or switch chats |
 | Enter / Shift+Enter | Send / insert a line break |
 
-Hermes can request base and project tools. Review requests expire after two minutes. Memory maintenance is available only through explicit commands. Responses stream as text and render as native Markdown when complete. No WebView is required.
+Hermes can request base tools plus the tools for the active chat. Review requests expire after two minutes. Memory maintenance is available only through explicit commands. Responses stream as text and render as native Markdown when complete. No WebView is required.
 
 **Select a narrow, trusted project folder.** Use /build for offline Linux tests and /run for lightweight Bashkit commands. Both discard changes. Only workspace edits persist to the selected project. Only approve external MCP executables you trust with your Windows account. See [workspace limits and MCP configuration](services/harness/README.md#project-tools).
 
@@ -75,7 +91,7 @@ Hermes can request base and project tools. Review requests expire after two minu
 
 Submitted exchanges and titles are saved as plain JSON under **%LOCALAPPDATA%\Omnitrix\chats**. Drafts stay in memory. Interrupted exchanges are marked on disk and never replayed. Only recent completed context is sent to the local model. Ordinary chats use a private Hindsight bank. Each selected project gets a separate bank shared by chats for that folder. Checkpoints retain up to 30 edit turns per project under **%LOCALAPPDATA%\Omnitrix\checkpoints** and may include sensitive source text. There is no automatic capture. Recalled information becomes part of that chat. Clearing a chat removes its local transcript and title, and leaves Hindsight, notes, runtime logs and the Hermes profile intact. Review handovers for sensitive details before copying or sending them.
 
-The same app folder holds **notes.txt**, the dedicated Hermes profile and local service logs. Hindsight uses a separate pg0 PostgreSQL instance called **omnitrix**. Do not share this Windows account with another user. Service ports 18471 and 18472 are loopback only. No provider login or cloud fallback is configured. The optional [Rust ACP probe](services/harness/README.md) is independent of the live Python worker.
+The same app folder holds **assistant.sqlite3**, **Calendars**, **Drafts**, **notes.txt**, the dedicated Hermes profile and local service logs. Hindsight uses a separate pg0 PostgreSQL instance called **omnitrix**. Do not share this Windows account with another user. Service ports 18471 and 18472 are loopback only. No provider login or cloud fallback is configured. The optional [Rust ACP probe](services/harness/README.md) is independent of the live Python worker.
 
 ## Licence and attribution
 

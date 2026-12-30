@@ -185,7 +185,7 @@ def child(spec, cancelled):
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     ) as process:
-        for _ in range(120 if spec["name"] == "mcp" else 60):
+        for _ in range(180 if spec["name"] == "browse" else 120 if spec["name"] == "mcp" else 60):
             if cancelled.is_set():
                 break
             try:

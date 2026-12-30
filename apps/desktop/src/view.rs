@@ -1,3 +1,5 @@
+#[path = "assistant_view.rs"]
+mod assistant_view;
 use gpui::Focusable;
 use gpui::{
     canvas, div, list, point, prelude::*, px, rgb, rgba, App, Context, Div, FontWeight,
@@ -328,6 +330,30 @@ impl Desktop {
             )
             .child(
                 row()
+                    .id("assistant")
+                    .gap_3()
+                    .mt_1()
+                    .px_3()
+                    .h(px(40.))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .when(self.assistant, |el| {
+                        el.bg(rgb(ACTIVE)).text_color(rgb(MINT))
+                    })
+                    .hover(|s| s.bg(rgb(HOVER)))
+                    .child(icon("\u{e823}"))
+                    .child(div().flex_1().child("Assistant"))
+                    .when_else(
+                        self.board.unread > 0,
+                        |el| el.child(key(self.board.unread.to_string()).text_color(rgb(MINT))),
+                        |el| el.child(key("Ctrl+I")),
+                    )
+                    .on_click(
+                        cx.listener(|this, _, w, cx| this.execute(Command::Assistant, w, cx)),
+                    ),
+            )
+            .child(
+                row()
                     .id("search")
                     .gap_3()
                     .mt_1()
@@ -440,6 +466,31 @@ impl Desktop {
                     .child(scope),
             )
             .child(div().flex_1())
+            .when(self.board.unread > 0 || !rail, |el| {
+                el.child(
+                    row()
+                        .id("assistant-badge")
+                        .gap_1()
+                        .px_2()
+                        .py_1()
+                        .mr_2()
+                        .rounded_md()
+                        .bg(rgb(ACTIVE))
+                        .cursor_pointer()
+                        .child(icon("\u{e715}").text_color(rgb(MINT)))
+                        .child(
+                            caption(if self.board.unread == 0 {
+                                "Ctrl+I".into()
+                            } else {
+                                format!("{} new", self.board.unread)
+                            })
+                            .text_color(rgb(MINT)),
+                        )
+                        .on_click(
+                            cx.listener(|this, _, w, cx| this.execute(Command::Assistant, w, cx)),
+                        ),
+                )
+            })
             .child(
                 row()
                     .flex_shrink_0()
@@ -594,6 +645,31 @@ impl Desktop {
 
     pub fn composer(&self, window: &Window, cx: &Context<Self>) -> Div {
         let draft = &self.chat().draft;
+        let hint = match draft
+            .read(cx)
+            .value()
+            .split_whitespace()
+            .next()
+            .unwrap_or_default()
+        {
+            "/remind" => Some(
+                "When | message   ·   in 15m, tomorrow 09:00, weekdays 08:30 or YYYY-MM-DD HH:MM",
+            ),
+            "/schedule" => Some("When | prompt   ·   Local Hermes, no tools or previous chats"),
+            "/draft" => {
+                Some("Email address | subject | body   ·   Saved locally as an unsent .eml")
+            }
+            "/event" => Some("YYYY-MM-DD HH:MM | duration in minutes | event title"),
+            "/skill-save" => {
+                Some("short-name | instructions   ·   Include {{input}} to accept text")
+            }
+            "/use" => Some("skill-name followed by your input   ·   Review before running"),
+            "/browse" => {
+                Some("Public HTTPS URL   ·   Shift+Enter for actions like read h1 or links")
+            }
+            "/feed" => Some("Public HTTPS address of an RSS or Atom feed"),
+            _ => None,
+        };
         let focused = draft.focus_handle(cx).is_focused(window);
         let border = if focused { 0x498e81 } else { LINE };
         let controls = row()
@@ -679,6 +755,9 @@ impl Desktop {
             .max_w(px(WIDTH))
             .flex_shrink_0()
             .pb_4()
+            .when_some(hint, |el, note| {
+                el.child(caption(note).mb_2().text_color(rgb(MINT)))
+            })
             .when_some(self.warning.clone(), |el, msg| {
                 el.child(caption(msg).text_color(rgb(0xffb68b)))
             })
@@ -741,10 +820,24 @@ impl Desktop {
                         div()
                             .text_size(px(19.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(if permission {
-                                "Change project permissions?".into()
-                            } else {
-                                format!("Allow {}?", request.name.replace('_', " "))
+                            .child(match request.name.as_str() {
+                                "permissions" => "Change project permissions?".into(),
+                                "done" => "Complete this task?".into(),
+                                "reopen" => "Reopen this task?".into(),
+                                "dismiss" => "Mark as read?".into(),
+                                "schedule" => "Schedule this offline prompt?".into(),
+                                "remind" => "Set this reminder?".into(),
+                                "pause" => "Pause this schedule?".into(),
+                                "resume" => "Resume this schedule?".into(),
+                                "cancel" => "Cancel this schedule?".into(),
+                                "browse" => "Run this browser workflow?".into(),
+                                "draft" => "Save this unsent draft?".into(),
+                                "event" => "Save this calendar event?".into(),
+                                "todo" => "Add this task?".into(),
+                                "skill-save" => "Save this personal skill?".into(),
+                                "skill-delete" => "Remove this personal skill?".into(),
+                                "use" => "Run this saved prompt?".into(),
+                                _ => format!("Allow {}?", request.name.replace('_', " ")),
                             }),
                     )
                     .child(
@@ -759,6 +852,8 @@ impl Desktop {
                     )
                     .child(caption(if permission {
                         "Applies to this chat until you change modes, disconnect or restart."
+                    } else if matches!(request.name.as_str(), "schedule" | "remind") {
+                        "This saves the schedule until completion or cancellation."
                     } else {
                         "Only this call will run. The request expires in two minutes."
                     }))
@@ -789,6 +884,9 @@ impl Desktop {
                                     .text_color(rgb(CANVAS))
                                     .child(if permission {
                                         "Change mode"
+                                    } else if matches!(request.name.as_str(), "schedule" | "remind")
+                                    {
+                                        "Save schedule"
                                     } else {
                                         "Allow once"
                                     })
@@ -927,7 +1025,8 @@ impl Desktop {
                 Command::Example(_) => icon("\u{e768}"),
                 Command::Clear | Command::ConfirmClear => icon("\u{e74d}"),
                 Command::Review(ReviewKind::Handover) => icon("\u{e8de}"),
-                Command::Review(_) => icon("\u{e8f1}"),
+                Command::Assistant => icon("\u{e823}"),
+                Command::SavedSkill(_) | Command::Review(_) => icon("\u{e8f1}"),
             };
             results = results.child(
                 row()

@@ -31,6 +31,12 @@ impl Store {
         lock.try_lock()?;
         Ok(Self { root, _lock: lock })
     }
+    pub fn has_agenda(&self) -> bool {
+        self.root
+            .parent()
+            .is_some_and(|p| p.join("assistant.sqlite3").is_file())
+    }
+
     pub fn load(&self) -> io::Result<Vec<(String, Session)>> {
         let mut result = Vec::new();
         for index in 0.. {

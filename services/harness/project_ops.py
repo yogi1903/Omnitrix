@@ -19,7 +19,7 @@ def limit_worker(kind):
     info = win32job.QueryInformationJobObject(job, win32job.JobObjectExtendedLimitInformation)
     limits = info["BasicLimitInformation"]
     limits["LimitFlags"] |= win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-    if kind != "mcp":
+    if kind not in ("mcp", "browse"):
         limits["LimitFlags"] |= (
             win32job.JOB_OBJECT_LIMIT_ACTIVE_PROCESS | win32job.JOB_OBJECT_LIMIT_PROCESS_MEMORY
         )
@@ -179,8 +179,12 @@ async def mcp(payload, root):
 
 
 def run(payload):
-    root = files.reviewed_root(payload)
     kind = payload["name"]
+    if kind in ("browse", "feed", "agenda", "event", "draft"):
+        import assistant_tools
+
+        return assistant_tools.run(payload)
+    root = files.reviewed_root(payload)
     if kind in ("search", "symbols", "diagnostics", "slice"):
         import intelligence
 

@@ -12,9 +12,19 @@ use std::{
 };
 
 #[derive(Deserialize, Default)]
+pub struct Board {
+    pub unread: usize,
+    pub inbox: Vec<[String; 3]>,
+    pub tasks: Vec<[String; 2]>,
+    pub jobs: Vec<[String; 4]>,
+    pub skills: Vec<String>,
+}
+
+#[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct Event {
     pub kind: String,
+    pub board: Option<Box<Board>>,
     pub run: u64,
     pub text: String,
     pub ticket: String,
@@ -104,6 +114,7 @@ pub fn connect(cx: &mut Context<Desktop>) -> mpsc::Sender<Value> {
         });
     })
     .detach();
+    let _ = send.send(json!({"kind":"watch"}));
     send
 }
 
@@ -212,6 +223,14 @@ impl Desktop {
     }
 
     fn event(&mut self, event: Event) {
+        if let Some(board) = event.board {
+            self.board = *board;
+            return;
+        }
+        if event.kind == "scheduler_error" {
+            self.warning = Some(event.text);
+            return;
+        }
         let Some(run) = self.run.as_mut().filter(|r| r.id == event.run) else {
             return;
         };

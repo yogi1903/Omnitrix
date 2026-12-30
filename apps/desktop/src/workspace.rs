@@ -17,13 +17,34 @@ pub struct Chat {
 }
 
 impl Chat {
-    fn new(title: SharedString, scope: Scope, window: &mut Window, cx: &mut App) -> Self {
+    fn new(
+        title: SharedString,
+        scope: Scope,
+        window: &mut Window,
+        cx: &mut Context<Desktop>,
+    ) -> Self {
         // One editor per chat keeps selections, IME state and undo histories separate.
         let draft = cx.new(|cx| {
             InputState::new(window, cx)
                 .auto_grow(2, 5)
                 .placeholder("Ask Hermes, /remember a fact, or /recall a topic…")
         });
+        let mut last = String::new();
+        cx.subscribe(&draft, move |_, editor, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                let text = editor.read(cx).value();
+                let command = if text.starts_with('/') {
+                    text.split_whitespace().next().unwrap_or_default()
+                } else {
+                    ""
+                };
+                if last != command {
+                    last = command.to_owned();
+                    cx.notify();
+                }
+            }
+        })
+        .detach();
         Self {
             mode: "review".into(),
             grant: String::new(),
@@ -51,6 +72,8 @@ impl Chat {
 pub enum Command {
     New,
     OpenProject,
+    Assistant,
+    SavedSkill(usize),
     Detach,
     Switch(usize),
     Example(&'static str),
@@ -80,6 +103,10 @@ pub struct Choice {
 }
 
 pub struct Desktop {
+    pub assistant: bool,
+    pub last_unread: usize,
+    pub board: crate::bridge::Board,
+    pub assistant_focus: gpui::FocusHandle,
     pub approval_focus: gpui::FocusHandle,
     pub worker: Option<std::sync::mpsc::Sender<serde_json::Value>>,
     pub run: Option<crate::bridge::Run>,
@@ -129,9 +156,17 @@ impl Desktop {
         if chats.is_empty() {
             chats.push(Chat::new("Private chat".into(), Scope::Private, window, cx));
         }
+        let worker = store
+            .as_ref()
+            .is_some_and(|s| s.has_agenda())
+            .then(|| crate::bridge::connect(cx));
         let this = Self {
+            assistant: false,
+            last_unread: 0,
+            board: Default::default(),
+            assistant_focus: cx.focus_handle(),
             approval_focus: cx.focus_handle(),
-            worker: None,
+            worker,
             run: None,
             serial: 0,
             store,
@@ -162,6 +197,7 @@ impl Desktop {
         if self.review.is_some() || (show && self.run.is_some()) {
             return;
         }
+        self.assistant = false;
         self.palette = show;
         self.skills_only = false;
         if show {
@@ -195,6 +231,11 @@ impl Desktop {
             title: "New private chat".into(),
             hint: "Ctrl+N".into(),
         }];
+        choices.push(Choice {
+            command: Command::Assistant,
+            title: "Personal assistant".into(),
+            hint: "Ctrl+I".into(),
+        });
         for (index, chat) in self.chats.iter().enumerate() {
             choices.push(Choice {
                 command: Command::Switch(index),
@@ -249,6 +290,49 @@ impl Desktop {
                 ("/read ", "Read file"),
                 ("/write ", "Review file edit"),
                 ("/mcp ", "Call an MCP tool"),
+            ] {
+                choices.push(Choice {
+                    command: Command::Insert(prefix),
+                    title: label.into(),
+                    hint: prefix.into(),
+                });
+            }
+        }
+        if self.chat().session.workspace.is_none() {
+            for (prompt, label) in [
+                ("/inbox", "Read assistant inbox"),
+                ("/tasks", "Open tasks"),
+                ("/completed", "Completed tasks"),
+                ("/jobs", "Reminders and scheduled prompts"),
+                ("/agenda", "Calendar · next seven days"),
+                ("/skills", "My saved skills"),
+                ("/notes", "Recent notes"),
+            ] {
+                choices.push(Choice {
+                    command: Command::Example(prompt),
+                    title: label.into(),
+                    hint: prompt.into(),
+                });
+            }
+            for (prefix, label) in [
+                ("/remind ", "Set a reminder"),
+                ("/schedule ", "Schedule a Hermes prompt"),
+                ("/todo ", "Add a task"),
+                ("/done ", "Complete a task"),
+                ("/reopen ", "Reopen task"),
+                ("/dismiss ", "Mark inbox item read"),
+                ("/message ", "Open an inbox message by ID"),
+                ("/pause ", "Pause recurring job"),
+                ("/resume ", "Resume recurring job"),
+                ("/cancel ", "Cancel schedule"),
+                ("/browse ", "Browse a public page"),
+                ("/feed ", "Read RSS or Atom"),
+                ("/event ", "Save calendar event"),
+                ("/draft ", "Create unsent email draft"),
+                ("/notes ", "Search notes"),
+                ("/skill-save ", "Save personal skill"),
+                ("/use ", "Run personal skill"),
+                ("/skill-delete ", "Remove personal skill"),
             ] {
                 choices.push(Choice {
                     command: Command::Insert(prefix),
@@ -313,6 +397,15 @@ impl Desktop {
         if self.skills_only {
             choices.clear();
         }
+        if self.chat().session.workspace.is_none() {
+            for (i, name) in self.board.skills.iter().enumerate() {
+                choices.push(Choice {
+                    command: Command::SavedSkill(i),
+                    title: name.clone().into(),
+                    hint: "My skill".into(),
+                });
+            }
+        }
         for (i, skill) in SKILLS.iter().enumerate() {
             choices.push(Choice {
                 command: Command::Review(ReviewKind::Skill(i)),
@@ -331,7 +424,27 @@ impl Desktop {
         if self.review.is_some() || self.run.is_some() {
             return;
         }
+        if command == Command::Assistant {
+            self.palette = false;
+            self.assistant = !self.assistant;
+            if self.assistant {
+                self.assistant_focus.focus(window);
+            } else {
+                self.focus_editor(window, cx);
+            }
+            cx.notify();
+            return;
+        }
+        self.assistant = false;
         match command {
+            Command::Assistant => unreachable!(),
+            Command::SavedSkill(i) => {
+                if let Some(name) = self.board.skills.get(i) {
+                    let command = format!("/use {name} ");
+                    self.personal_action(command, true, window, cx);
+                }
+                return;
+            }
             Command::Detach => {
                 self.chats[self.active].session.workspace = None;
                 self.chats[self.active].mode = "review".into();
@@ -448,6 +561,33 @@ impl Desktop {
                 chat.title = "Private chat".into();
                 self.save(self.active);
             }
+        }
+        self.show_palette(false, window, cx);
+    }
+
+    pub fn personal_action(
+        &mut self,
+        text: String,
+        draft: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.run.is_some() || self.review.is_some() {
+            return;
+        }
+        self.assistant = false;
+        if self.chat().session.workspace.is_some()
+            || self.chat().shared()
+            || (draft && !self.chat().draft.read(cx).value().is_empty())
+        {
+            self.execute(Command::New, window, cx);
+        }
+        if draft {
+            self.chat()
+                .draft
+                .update(cx, |input, cx| input.insert(text, window, cx));
+        } else {
+            self.start(&text, cx);
         }
         self.show_palette(false, window, cx);
     }

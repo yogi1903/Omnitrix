@@ -52,11 +52,28 @@ The workspace uses installed dependencies through their public APIs or executabl
 
 Windows and WSL2 are host prerequisites under their respective Microsoft terms. No Linux distribution, toolchain binaries or packages are checked into this repository.
 
+## Personal assistant
+
+The assistant integrates these projects as installed libraries and executables. The desktop, local scheduler, approval bridge, inbox and workflows are original Omnitrix code. The seven bundled Hermes skills retain their [upstream notices](third_party/hermes/README.md). Personal templates are supplied locally by the user.
+
+| Project | Role | Licence |
+| --- | --- | --- |
+| [croniter 6.2.4](https://github.com/pallets-eco/croniter) by Matsumoto Taichi and contributors | Recurrence calculation, shared with the pinned Hermes runtime | MIT |
+| [Playwright for Python 1.66.1](https://github.com/microsoft/playwright-python) by Microsoft and contributors | Isolated headless browser workflows | Apache-2.0 |
+| [Chromium](https://www.chromium.org/) by the Chromium Authors | Chrome Headless Shell installed by Playwright for automation | Chromium BSD-style licence and component terms in LICENSE.headless_shell |
+| [FFmpeg](https://ffmpeg.org/) | Companion package installed by Playwright. Omnitrix does not record browsing sessions. | See the installed build's COPYING.LGPLv2.1 and applicable notices |
+| [Universal Feed Parser 6.0.14](https://github.com/kurtmckee/feedparser) by Kurt McKee and contributors | RSS and Atom parsing | BSD-2-Clause |
+| [icalendar 7.3.3](https://github.com/PyCalendar/icalendar) by the Plone Foundation and contributors | Calendar import and export | BSD-2-Clause |
+| [recurring-ical-events 3.10.3](https://github.com/PyCalendar/recurring-ical-events) by Nicco Kunzmann and contributors | Expand recurring events for the agenda | LGPL-3.0-or-later |
+
+The [setup script](scripts/setup-local.ps1) keeps the unmodified Playwright browser and companion tools under target/assistant-browser. Preserve their complete upstream notices, including bundled dependencies. The Python integrations use the packages from [requirements-workspace.txt](services/harness/requirements-workspace.txt). When redistributing, retain applicable licence files and allow replacement of the LGPL library. This repository does not ship the installed wheels or browser binaries.
+
 ## Direct Rust dependencies
 
 | Project | Used for | Declared licence |
 | --- | --- | --- |
 | [markdown-rs 1.0.0](https://github.com/wooorm/markdown-rs) by Titus Wormer and contributors | Inspect Markdown before native rendering | MIT |
+| [raw-window-handle](https://github.com/rust-windowing/raw-window-handle) and [windows-sys](https://github.com/microsoft/windows-rs) | Flash the Windows taskbar on new local inbox deliveries | MIT OR Apache-2.0 |
 | [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) by Zed Industries | Native rendering | Apache-2.0 |
 | [GPUI Component](https://github.com/longbridge/gpui-component) by Longbridge | Native editor, Markdown display and syntax highlighting | Apache-2.0 |
 | [Agent Client Protocol Rust SDK](https://github.com/agentclientprotocol/rust-sdk) | Protocol and stdio client | Apache-2.0 |

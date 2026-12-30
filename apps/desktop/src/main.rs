@@ -23,13 +23,14 @@ actions!(
         AllowOnce,
         DenyOnce,
         Stop,
+        Assistant,
         OpenProject
     ]
 );
 
 impl Desktop {
     fn enter(&mut self, action: &input::Enter, window: &mut Window, cx: &mut Context<Self>) {
-        if self.pending().is_some() {
+        if self.pending().is_some() || self.assistant {
             cx.stop_propagation();
             return;
         }
@@ -57,8 +58,43 @@ impl Desktop {
     }
 }
 
+#[cfg(windows)]
+fn flash_inbox(window: &Window) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FlashWindowEx, FLASHWINFO, FLASHW_TRAY};
+    let Ok(handle) = HasWindowHandle::window_handle(window) else {
+        return;
+    };
+    if let RawWindowHandle::Win32(win) = handle.as_raw() {
+        let info = FLASHWINFO {
+            cbSize: std::mem::size_of::<FLASHWINFO>() as u32,
+            hwnd: win.hwnd.get() as _,
+            dwFlags: FLASHW_TRAY,
+            uCount: 3,
+            dwTimeout: 0,
+        };
+        // SAFETY: The borrowed GPUI window and stack-allocated request live through this synchronous call.
+        unsafe {
+            FlashWindowEx(&info);
+        }
+    }
+}
+
 impl Render for Desktop {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.board.unread != self.last_unread {
+            let title = if self.board.unread == 0 {
+                "Omnitrix".to_string()
+            } else {
+                format!("({}) Omnitrix", self.board.unread)
+            };
+            window.set_window_title(&title);
+            #[cfg(windows)]
+            if self.board.unread > self.last_unread && !window.is_window_active() {
+                flash_inbox(window);
+            }
+            self.last_unread = self.board.unread;
+        }
         let width = window.viewport_size().width;
         let rail = width >= px(900.);
         let root = div()
@@ -71,6 +107,9 @@ impl Render for Desktop {
             .font_family("Segoe UI")
             .on_action(
                 cx.listener(|this, _: &NewChat, window, cx| this.execute(Command::New, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &Assistant, w, cx| this.execute(Command::Assistant, w, cx)),
             )
             .on_action(cx.listener(|this, _: &Commands, window, cx| {
                 this.show_palette(!this.palette, window, cx)
@@ -98,6 +137,9 @@ impl Render for Desktop {
                 } else if this.review.is_some() {
                     cx.stop_propagation();
                     this.finish_review(false, window, cx);
+                } else if this.assistant {
+                    cx.stop_propagation();
+                    this.execute(Command::Assistant, window, cx);
                 } else if this.palette {
                     cx.stop_propagation();
                     this.show_palette(false, window, cx);
@@ -122,6 +164,11 @@ impl Render for Desktop {
         }
         if let Some(review) = &self.review {
             return root.child(self.review_panel(review, cx));
+        }
+        if self.assistant {
+            return root
+                .when(rail, |el| el.child(self.rail(cx)))
+                .child(self.organizer(width < px(620.), cx));
         }
         root.when(rail, |el| el.child(self.rail(cx)))
             .child(
@@ -159,6 +206,7 @@ fn main() {
             KeyBinding::new("ctrl-n", NewChat, None),
             KeyBinding::new("ctrl-k", Commands, None),
             KeyBinding::new("ctrl-o", OpenProject, None),
+            KeyBinding::new("ctrl-i", Assistant, None),
             KeyBinding::new("ctrl-j", Skills, None),
             KeyBinding::new("ctrl-h", Handover, None),
             KeyBinding::new("ctrl-enter", ApplyDraft, Some("Input")),

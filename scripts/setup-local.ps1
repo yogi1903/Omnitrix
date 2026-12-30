@@ -38,6 +38,9 @@ if (!(Test-Path target/workspace-env/Scripts/python.exe)) {
 }
 & $uv pip install --python target/workspace-env/Scripts/python.exe -r services/harness/requirements-workspace.txt
 if ($LASTEXITCODE) { throw 'Workspace tools installation failed' }
+$env:PLAYWRIGHT_BROWSERS_PATH = "$root\assistant-browser"
+& target/workspace-env/Scripts/python.exe -m playwright install chromium --only-shell
+if ($LASTEXITCODE) { throw 'Assistant browser installation failed' }
 
 $ErrorActionPreference="Stop"
 $archives=@{

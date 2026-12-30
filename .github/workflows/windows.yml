@@ -41,6 +41,6 @@ jobs:
           python-version: '3.12'
       - run: python -m venv ../../target/workspace-env
       - run: ../../target/workspace-env/Scripts/python.exe -m pip install -r requirements-workspace.txt
-      - run: ../../target/workspace-env/Scripts/python.exe -m unittest -v test_worker test_project test_coding
+      - run: ../../target/workspace-env/Scripts/python.exe -m unittest -v test_worker test_project test_coding test_assistant
       - run: cargo test --locked
       - run: cargo build --locked

@@ -9,3 +9,8 @@ tree-sitter-json==0.24.8
 tree-sitter-python==0.25.0
 tree-sitter-rust==0.24.2
 tree-sitter-typescript==0.23.2
+croniter==6.2.4
+playwright==1.66.1
+feedparser==6.0.14
+icalendar==7.3.3
+recurring-ical-events==3.10.3

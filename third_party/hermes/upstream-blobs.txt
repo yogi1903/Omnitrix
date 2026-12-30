@@ -1,0 +1,8 @@
+LICENSE  6dd14de3f2831fa3022aaa0ac8012d103cf18fd4
+skills/email/email-inbox-triage/SKILL.md  b6d92f8cadd112e12b33fc4cbcd344ad406e5ab3
+skills/productivity/document-to-action-items/SKILL.md  44bc0821bb74babc7ccf9c5d9982aa40cfdad9c2
+skills/productivity/meeting-action-items/SKILL.md  25221fd18ae9e8ec17cdc8b8cb0e20cf4db67ef2
+skills/productivity/product-price-monitor/SKILL.md  e689351dd868396afb020150c85c9e3b21277fd0
+skills/productivity/weekly-review-planning/SKILL.md  4183382260ff7ea29dcd90aac3dc544b32773890
+skills/research/competitor-news-monitor/SKILL.md  929a17b29babd8f0cfbe04c749a228a4cb437338
+skills/software-development/codebase-inspection/SKILL.md  198b7e9c72eca0cf747a6acaac964961de4def75

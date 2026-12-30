@@ -8,9 +8,9 @@ use gpui::{
     KeyDownEvent, Window, WindowBounds, WindowOptions,
 };
 use gpui_component::{input, Root, Theme, ThemeMode};
-use workspace::{Command, Desktop};
+use workspace::{Command, Desktop, ReviewKind};
 
-actions!(omnitrix, [NewChat, Commands]);
+actions!(omnitrix, [NewChat, Commands, Skills, Handover, ApplyDraft]);
 
 impl Desktop {
     fn enter(&mut self, action: &input::Enter, window: &mut Window, cx: &mut Context<Self>) {
@@ -19,7 +19,7 @@ impl Desktop {
             if let Some(choice) = self.choices(cx).get(self.selected) {
                 self.execute(choice.command, window, cx);
             }
-        } else if !action.secondary {
+        } else if self.review.is_none() && !action.secondary {
             cx.stop_propagation();
             self.send(window, cx);
         }
@@ -42,7 +42,7 @@ impl Render for Desktop {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let width = window.viewport_size().width;
         let rail = width >= px(900.);
-        div()
+        let root = div()
             .size_full()
             .flex()
             .relative()
@@ -56,11 +56,21 @@ impl Render for Desktop {
             .on_action(cx.listener(|this, _: &Commands, window, cx| {
                 this.show_palette(!this.palette, window, cx)
             }))
+            .on_action(cx.listener(|this, _: &Skills, window, cx| this.browse_skills(window, cx)))
+            .on_action(cx.listener(|this, _: &Handover, window, cx| {
+                this.execute(Command::Review(ReviewKind::Handover), window, cx)
+            }))
+            .capture_action(cx.listener(|this, _: &ApplyDraft, window, cx| {
+                this.finish_review(true, window, cx);
+            }))
             .capture_action(cx.listener(Self::enter))
             .capture_action(cx.listener(|this, _: &input::MoveUp, _, cx| this.navigate(false, cx)))
             .capture_action(cx.listener(|this, _: &input::MoveDown, _, cx| this.navigate(true, cx)))
             .capture_action(cx.listener(|this, _: &input::Escape, window, cx| {
-                if this.palette {
+                if this.review.is_some() {
+                    cx.stop_propagation();
+                    this.finish_review(false, window, cx);
+                } else if this.palette {
                     cx.stop_propagation();
                     this.show_palette(false, window, cx);
                 }
@@ -72,8 +82,11 @@ impl Render for Desktop {
                         this.execute(Command::Switch(number - 1), window, cx);
                     }
                 }
-            }))
-            .when(rail, |el| el.child(self.rail(cx)))
+            }));
+        if let Some(review) = &self.review {
+            return root.child(self.review_panel(review, cx));
+        }
+        root.when(rail, |el| el.child(self.rail(cx)))
             .child(
                 div()
                     .flex_1()
@@ -105,6 +118,9 @@ fn main() {
         cx.bind_keys([
             KeyBinding::new("ctrl-n", NewChat, None),
             KeyBinding::new("ctrl-k", Commands, None),
+            KeyBinding::new("ctrl-j", Skills, None),
+            KeyBinding::new("ctrl-h", Handover, None),
+            KeyBinding::new("ctrl-enter", ApplyDraft, Some("Input")),
             KeyBinding::new(
                 "shift-enter",
                 input::Enter { secondary: true },

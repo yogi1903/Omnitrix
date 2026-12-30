@@ -1,0 +1,15 @@
+[package]
+name = "omni-harness"
+version = "0.1.0"
+edition = "2024"
+license = "0BSD"
+publish = false
+
+[workspace]
+
+[dependencies]
+agent-client-protocol = "=5.10.0"
+async-io = "2"
+async-process = "2"
+futures-lite = "2"
+tempfile = "3"

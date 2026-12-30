@@ -14,6 +14,8 @@ Hindsight OSS is the memory choice. Other components remain candidates. The [HAP
 
 ## Agent integration
 
+The [Hermes Agent pilot](../services/harness/README.md) uses the Rust ACP client for a standalone initialization check. In the desktop, [seven credited skills and adapted excerpt logic](../third_party/hermes/README.md) work offline. The desktop has no Python process. Keep Hermes profiles separate per person and scope before trying live sessions. Leave memory plugins, gateways and schedulers off in this pilot. Route any future shared memory writes through the server's Hindsight policy.
+
 ACP connects an agent to its local client. The Omnitrix harness acts as that client. Keep the outbound harness-to-server protocol separate so a desktop disconnect cannot terminate the agent. Probe the installed adapter for permission, cancellation, resume and usage support. If a required permission check is unavailable, disable that operation.
 
 Start with Codex. The current codex-acp adapter translates to the [Codex App Server](https://developers.openai.com/blog/codex-as-a-platform). Compare a direct connection if ACP loses a required event. Do not maintain both paths without a demonstrated gap.

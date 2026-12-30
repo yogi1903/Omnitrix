@@ -4,6 +4,7 @@ use gpui::{
     Window,
 };
 use gpui_component::input::{InputEvent, InputState};
+use omni_session::hermes::{NOTICE, SKILLS};
 use omni_session::{Scope, Session, PRIVACY, SAMPLE, SHORTCUTS};
 
 pub struct Chat {
@@ -40,6 +41,19 @@ pub enum Command {
     Switch(usize),
     Example(&'static str),
     Clear,
+    Review(ReviewKind),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ReviewKind {
+    Skill(usize),
+    Handover,
+    Licence,
+}
+
+pub struct Review {
+    pub kind: ReviewKind,
+    pub editor: Entity<InputState>,
 }
 
 pub struct Choice {
@@ -53,6 +67,8 @@ pub struct Desktop {
     pub active: usize,
     pub search: Entity<InputState>,
     pub palette: bool,
+    pub skills_only: bool,
+    pub review: Option<Review>,
     pub selected: usize,
     pub results_scroll: ScrollHandle,
     pub rail_scroll: ScrollHandle,
@@ -78,6 +94,8 @@ impl Desktop {
             active: 0,
             search,
             palette: false,
+            skills_only: false,
+            review: None,
             selected: 0,
             results_scroll: ScrollHandle::new(),
             rail_scroll: ScrollHandle::new(),
@@ -95,7 +113,11 @@ impl Desktop {
     }
 
     pub fn show_palette(&mut self, show: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.review.is_some() {
+            return;
+        }
         self.palette = show;
+        self.skills_only = false;
         if show {
             self.highlight(0);
             self.search
@@ -105,6 +127,14 @@ impl Desktop {
             self.focus_editor(window, cx);
         }
         cx.notify();
+    }
+
+    pub fn browse_skills(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.review.is_some() {
+            return;
+        }
+        self.show_palette(true, window, cx);
+        self.skills_only = true;
     }
 
     pub fn highlight(&mut self, index: usize) {
@@ -125,6 +155,7 @@ impl Desktop {
                 title: chat.title.clone(),
                 hint: match index {
                     0..=8 => format!("Alt+{}", index + 1).into(),
+                    _ if chat.shared() => "Shared demo".into(),
                     _ => "Private".into(),
                 },
             });
@@ -142,17 +173,65 @@ impl Desktop {
         }
         if !self.chat().session.messages().is_empty() {
             choices.push(Choice {
+                command: Command::Review(ReviewKind::Handover),
+                title: "Review handover in a new chat".into(),
+                hint: "Ctrl+H".into(),
+            });
+            choices.push(Choice {
                 command: Command::Clear,
                 title: "Clear this conversation".into(),
                 hint: "Active chat".into(),
             });
         }
-        choices.retain(|choice| choice.title.to_lowercase().contains(&query));
+        choices.push(Choice {
+            command: Command::Review(ReviewKind::Licence),
+            title: "Hermes credits, licence and notices".into(),
+            hint: "MIT".into(),
+        });
+        if self.skills_only {
+            choices.clear();
+        }
+        for (i, skill) in SKILLS.iter().enumerate() {
+            choices.push(Choice {
+                command: Command::Review(ReviewKind::Skill(i)),
+                title: skill.title.into(),
+                hint: "Hermes skill".into(),
+            });
+        }
+        choices.retain(|choice| {
+            choice.title.to_lowercase().contains(&query)
+                || choice.hint.to_lowercase().contains(&query)
+        });
         choices
     }
 
     pub fn execute(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+        if self.review.is_some() {
+            return;
+        }
         match command {
+            Command::Review(kind) => {
+                let text: SharedString = match kind {
+                    ReviewKind::Skill(i) => SKILLS[i].instructions().into(),
+                    ReviewKind::Handover => {
+                        let Some(text) = self.chat().session.handover() else {
+                            return;
+                        };
+                        text.into()
+                    }
+                    ReviewKind::Licence => NOTICE.into(),
+                };
+                let editor = cx.new(|cx| {
+                    InputState::new(window, cx)
+                        .multi_line(true)
+                        .default_value(text)
+                });
+                self.palette = false;
+                editor.focus_handle(cx).focus(window);
+                self.review = Some(Review { kind, editor });
+                cx.notify();
+                return;
+            }
             Command::New => {
                 self.active = self.chats.len();
                 self.chats.push(Chat::new(
@@ -175,6 +254,37 @@ impl Desktop {
                 let chat = &mut self.chats[self.active];
                 chat.session.clear();
                 chat.transcript.reset(0);
+            }
+        }
+        self.show_palette(false, window, cx);
+    }
+
+    pub fn finish_review(&mut self, apply: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(review) = self.review.take() else {
+            return;
+        };
+        if apply && review.kind != ReviewKind::Licence {
+            let text = review.editor.read(cx).value();
+            if !text.trim().is_empty() {
+                if review.kind == ReviewKind::Handover {
+                    let scope = self.chat().session.scope();
+                    self.active = self.chats.len();
+                    self.chats.push(Chat::new(
+                        format!("Handover {}", self.active + 1).into(),
+                        scope,
+                        window,
+                        cx,
+                    ));
+                    self.rail_scroll.scroll_to_bottom();
+                }
+                self.chat().draft.update(cx, |input, cx| {
+                    let block = if input.value().is_empty() {
+                        format!("{text}\n\n")
+                    } else {
+                        format!("\n\n{text}\n\n")
+                    };
+                    input.insert(block, window, cx);
+                });
             }
         }
         self.show_palette(false, window, cx);

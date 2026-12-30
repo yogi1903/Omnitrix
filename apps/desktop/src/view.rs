@@ -6,7 +6,8 @@ use gpui::{
 use gpui_component::input::Input;
 use omni_session::{Message, Speaker, PRIVACY, SAMPLE, SHORTCUTS};
 
-use crate::workspace::{Command, Desktop};
+use crate::workspace::{Command, Desktop, Review, ReviewKind};
+use omni_session::hermes::SKILLS;
 
 pub const CANVAS: u32 = 0x101419;
 pub const TEXT: u32 = 0xe9eef3;
@@ -215,6 +216,20 @@ impl Desktop {
                     .on_click(cx.listener(|this, _, w, cx| this.show_palette(true, w, cx))),
             )
             .child(
+                row()
+                    .id("skills")
+                    .gap_3()
+                    .px_3()
+                    .h(px(40.))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(HOVER)))
+                    .child(icon("\u{e8f1}"))
+                    .child(div().flex_1().child("Hermes skills"))
+                    .child(key("Ctrl+J"))
+                    .on_click(cx.listener(|this, _, w, cx| this.browse_skills(w, cx))),
+            )
+            .child(
                 caption("CHATS")
                     .mt_6()
                     .px_3()
@@ -400,10 +415,28 @@ impl Desktop {
             .mt_2()
             .px_1()
             .child(icon("\u{e7f4}").text_color(rgb(MUTED)))
-            .child(caption("Local simulator"))
+            .when(
+                window.viewport_size().width >= px(580.)
+                    || self.chat().session.messages().is_empty(),
+                |el| el.child(caption("Local simulator")),
+            )
             .child(div().flex_1())
             .when(!self.chat().session.messages().is_empty(), |el| {
                 el.child(
+                    row()
+                        .id("handover")
+                        .gap_2()
+                        .p_2()
+                        .rounded_md()
+                        .cursor_pointer()
+                        .hover(|s| s.bg(rgb(HOVER)))
+                        .child(caption("Handover"))
+                        .child(key("Ctrl+H"))
+                        .on_click(cx.listener(|this, _, w, cx| {
+                            this.execute(Command::Review(ReviewKind::Handover), w, cx)
+                        })),
+                )
+                .child(
                     row()
                         .id("clear")
                         .gap_2()
@@ -467,6 +500,111 @@ impl Desktop {
             )
     }
 
+    pub fn review_panel(&self, review: &Review, cx: &Context<Self>) -> Div {
+        let (title, note, action) = match review.kind {
+            ReviewKind::Skill(i) => (SKILLS[i].title, "Edit the instructions before inserting. No tools will run.", "Insert in draft"),
+            ReviewKind::Handover => ("Review handover", "Check for sensitive details. Opens an unsent draft in a new chat with the same scope.", "Create draft"),
+            ReviewKind::Licence => ("Hermes Agent", "Nous Research  ·  Third-party notices", ""),
+        };
+        let licence = review.kind == ReviewKind::Licence;
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .p_5()
+            .child(
+                div()
+                    .size_full()
+                    .max_w(px(WIDTH))
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(mark(22.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .truncate()
+                                    .text_size(px(18.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(title),
+                            )
+                            .when(!licence, |el| {
+                                el.child(scope_icon(self.chat().shared())).child(caption(
+                                    if self.chat().shared() {
+                                        "Shared demo"
+                                    } else {
+                                        "Private"
+                                    },
+                                ))
+                            }),
+                    )
+                    .child(caption(match review.kind {
+                        ReviewKind::Skill(i) => {
+                            format!("{}  ·  MIT   /   {note}", SKILLS[i].author())
+                        }
+                        _ => note.to_owned(),
+                    }))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .p_4()
+                            .bg(rgb(PANEL))
+                            .rounded_xl()
+                            .border_1()
+                            .border_color(rgb(LINE))
+                            .child(
+                                Input::new(&review.editor)
+                                    .disabled(licence)
+                                    .appearance(false)
+                                    .size_full()
+                                    .text_size(px(15.)),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(
+                                row()
+                                    .id("cancel")
+                                    .gap_2()
+                                    .p_2()
+                                    .rounded_md()
+                                    .cursor_pointer()
+                                    .hover(|s| s.bg(rgb(HOVER)))
+                                    .child(if licence { "Close" } else { "Cancel" })
+                                    .child(key("Esc"))
+                                    .on_click(cx.listener(|this, _, w, cx| {
+                                        this.finish_review(false, w, cx)
+                                    })),
+                            )
+                            .child(div().flex_1())
+                            .when(!licence, |el| {
+                                el.child(key("Ctrl+Enter")).child(
+                                    row()
+                                        .id("apply")
+                                        .px_3()
+                                        .py_2()
+                                        .bg(rgb(MINT))
+                                        .text_color(rgb(CANVAS))
+                                        .rounded_md()
+                                        .cursor_pointer()
+                                        .hover(|s| s.bg(rgb(0xa4f5da)))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(action)
+                                        .on_click(cx.listener(|this, _, w, cx| {
+                                            this.finish_review(true, w, cx)
+                                        })),
+                                )
+                            }),
+                    ),
+            )
+    }
+
     pub fn command_palette(&self, cx: &Context<Self>) -> Div {
         let mut results = div()
             .id("results")
@@ -484,6 +622,8 @@ impl Desktop {
                 Command::New => icon("\u{e710}"),
                 Command::Example(_) => icon("\u{e768}"),
                 Command::Clear => icon("\u{e74d}"),
+                Command::Review(ReviewKind::Handover) => icon("\u{e8de}"),
+                Command::Review(_) => icon("\u{e8f1}"),
             };
             results = results.child(
                 row()

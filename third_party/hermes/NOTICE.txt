@@ -1,0 +1,16 @@
+Hermes Agent by Nous Research and contributors
+Copyright (c) 2025 Nous Research
+https://github.com/NousResearch/hermes-agent/tree/69d903e9bd534542b8c8a72cc5171d0a6d881835
+
+Original skills by Ben Barclay (benbarclay), Hermes Agent
+• Meeting action items
+• Document to action items
+• Weekly review and planning
+• Product price monitor
+• Competitor news monitor
+• Email inbox triage
+
+Original skill by Hermes Agent
+• Codebase inspection
+
+Omnitrix embeds the original skill files and displays their Markdown instructions for editing. Omnitrix adapted the fallback text compaction and elision logic in agent/compaction/attempt.py and agent/compaction/stubs.py for local Rust handovers. The upstream licence and credentials notice follow.

@@ -13,5 +13,28 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo fmt --all --check
+      - name: Check Hermes source files and licence
+        shell: pwsh
+        run: |
+          Set-Location third_party/hermes
+          $files = Get-Content upstream-blobs.txt
+          if ($files.Count -ne 8) { throw 'Expected seven skills and the licence' }
+          foreach ($entry in $files) {
+            $path, $expected = $entry -split '  '
+            if ((git hash-object --no-filters -- $path) -ne $expected) { throw "Check attribution for $path" }
+          }
       - run: cargo test --locked -p omni-session
       - run: cargo build --locked --release -p omni-desktop
+  harness:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/harness
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo test --locked
+      - run: cargo build --locked

@@ -1,4 +1,5 @@
 //! Deterministic local simulator. No GUI, network, credentials or filesystem access.
+pub mod hermes;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -60,7 +61,7 @@ impl Session {
             (SAMPLE, Scope::Shared) => "Shared demo: desktop first. The TUI will reuse the session model.".into(),
             (PRIVACY, Scope::Private) => "These notes stay in this private chat on this device. Closing the app discards them.".into(),
             (PRIVACY, Scope::Shared) => "This is a simulated shared project. Nobody else receives messages and private chats are kept separate.".into(),
-            (SHORTCUTS, _) => "Ctrl+K    Find a chat or command\nCtrl+N    New private chat\nAlt+1–9    Switch chats\nEnter    Send\nShift+Enter    New line\nEsc    Dismiss".into(),
+            (SHORTCUTS, _) => "Ctrl+K    Find a chat or command\nCtrl+N    New private chat\nCtrl+J    Browse Hermes skills\nCtrl+H    Review handover\nCtrl+Enter    Apply reviewed draft\nAlt+1–9    Switch chats\nEnter    Send\nShift+Enter    New line\nEsc    Dismiss".into(),
             _ => {
                 let words = prompt.split_whitespace().count();
                 format!("Received {words} {} locally. This offline simulator has no live model. Try a sample from Ctrl+K.", if words == 1 { "word" } else { "words" }).into()
